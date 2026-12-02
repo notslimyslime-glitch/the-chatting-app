@@ -1,0 +1,346 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const SUPABASE_URL = "https://kwaysvwqssqjlvcpamhh.supabase.co";
+const SUPABASE_KEY = "sb_publishable_XU18u2E5oTIsIMXACIPvIQ_Fbwx_6cK";
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const $ = (id) => document.getElementById(id);
+let currentUser = null;
+let currentProfile = null;
+let activeConversation = null;
+let messageChannel = null;
+let conversations = [];
+let profilesById = {};
+let picker = null;
+
+function notice(message) {
+  const el = $("toast");
+  if (!el) return;
+  el.textContent = message;
+  el.classList.add("show");
+  window.setTimeout(() => el.classList.remove("show"), 2600);
+}
+function escapeHtml(value = "") {
+  return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function initials(name = "?") {
+  return name.trim().split(/\s+/).slice(0,2).map(x => x[0] || "").join("").toUpperCase() || "?";
+}
+function showAuth() {
+  $("authGate").hidden = false;
+  $("appRoot").classList.add("auth-locked");
+}
+function hideAuth() {
+  $("authGate").hidden = true;
+  $("appRoot").classList.remove("auth-locked");
+}
+function setAuthMessage(message, bad = false) {
+  $("authMessage").textContent = message;
+  $("authMessage").style.color = bad ? "#e5a49b" : "#9ab4a8";
+}
+async function ensureProfile() {
+  const username = (currentUser.user_metadata?.username || currentUser.email?.split("@")[0] || "member")
+    .toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0,24) || "member";
+  const { data: existing, error: readError } = await supabase.from("profiles").select("*").eq("id", currentUser.id).maybeSingle();
+  if (readError) throw readError;
+  if (existing) {
+    currentProfile = existing;
+    return;
+  }
+  let candidate = username;
+  const { data: taken } = await supabase.from("profiles").select("username").eq("username", candidate).maybeSingle();
+  if (taken) candidate = username.slice(0,18) + "_" + currentUser.id.slice(0,5);
+  const { data, error } = await supabase.from("profiles").insert({
+    id: currentUser.id, username: candidate,
+    display_name: currentUser.user_metadata?.display_name || candidate
+  }).select().single();
+  if (error) throw error;
+  currentProfile = data;
+}
+function renderProfile() {
+  const label = currentProfile?.display_name || currentProfile?.username || "You";
+  document.querySelectorAll(".profile strong").forEach(el => el.textContent = label);
+  const small = document.querySelector(".profile small");
+  if (small) small.textContent = "@" + (currentProfile?.username || "");
+  const avatar = document.querySelector(".profile .avatar");
+  if (avatar) avatar.textContent = initials(label);
+}
+async function loadConversations() {
+  const { data, error } = await supabase.from("conversation_members")
+    .select("conversation_id, joined_at, conversations!inner(id,type,title,created_at)")
+    .eq("user_id", currentUser.id).order("joined_at", { ascending: false });
+  if (error) throw error;
+  conversations = data || [];
+  const ids = conversations.map(x => x.conversation_id);
+  const { data: memberships, error: membersError } = ids.length
+    ? await supabase.from("conversation_members").select("conversation_id,user_id").in("conversation_id", ids)
+    : { data: [], error: null };
+  if (membersError) throw membersError;
+  const otherIds = [...new Set((memberships || []).map(x => x.user_id).filter(id => id !== currentUser.id))];
+  profilesById = {};
+  if (otherIds.length) {
+    const { data: profiles, error: profileError } = await supabase.from("profiles").select("id,username,display_name,avatar_url").in("id", otherIds);
+    if (profileError) throw profileError;
+    for (const p of profiles || []) profilesById[p.id] = p;
+  }
+  for (const row of conversations) {
+    row.members = (memberships || []).filter(m => m.conversation_id === row.conversation_id);
+    const other = row.members.find(m => m.user_id !== currentUser.id);
+    row.otherProfile = other ? profilesById[other.user_id] : null;
+    row.label = row.conversations.type === "group"
+      ? row.conversations.title || "Group chat"
+      : row.otherProfile?.display_name || row.otherProfile?.username || "New conversation";
+  }
+  renderConversationList();
+  if (activeConversation && !ids.includes(activeConversation)) activeConversation = null;
+  if (!activeConversation && conversations.length) await openConversation(conversations[0].conversation_id);
+  if (!conversations.length) renderEmptyState();
+}
+function renderConversationList() {
+  const list = $("chatlist");
+  list.innerHTML = "";
+  for (const row of conversations) {
+    const p = row.otherProfile;
+    const name = row.label;
+    const el = document.createElement("div");
+    el.className = "chatrow" + (row.conversation_id === activeConversation ? " selected" : "");
+    el.dataset.name = name.toLowerCase();
+    el.innerHTML = '<div class="avatar purple">' + escapeHtml(initials(name)) + '</div>' +
+      '<div class="chatmeta"><strong>' + escapeHtml(name) + '</strong><span>' +
+      escapeHtml(row.conversations.type === "group" ? "Group conversation" : (p ? "@" + p.username : "Start chatting")) +
+      '</span></div><span class="time"> </span>';
+    el.addEventListener("click", () => openConversation(row.conversation_id));
+    list.appendChild(el);
+  }
+}
+function renderEmptyState() {
+  $("activeName").textContent = "Your messages";
+  $("activeStatus").textContent = "Find someone and start a conversation";
+  $("activeAvatar").textContent = "c.";
+  $("messages").innerHTML = '<div class="empty"><div class="big">✉️</div><strong>No conversations yet</strong><p>Use the + button to find someone by username.</p></div>';
+  $("detailName").textContent = "No conversation selected";
+  $("detailStatus").textContent = "Start a new chat";
+}
+async function openConversation(id) {
+  activeConversation = id;
+  const row = conversations.find(x => x.conversation_id === id);
+  if (!row) return;
+  renderConversationList();
+  $("activeName").textContent = row.label;
+  $("activeAvatar").textContent = initials(row.label);
+  $("activeStatus").textContent = row.conversations.type === "group" ? "Group conversation" : "Chit Chat";
+  $("detailName").textContent = row.label;
+  $("detailStatus").textContent = row.conversations.type === "group" ? "Group" : (row.otherProfile?.username ? "@" + row.otherProfile.username : "Private conversation");
+  const detailAvatar = document.querySelector(".details-person .avatar");
+  if (detailAvatar) detailAvatar.textContent = initials(row.label);
+  await loadMessages(id);
+  subscribeToMessages(id);
+  if (window.matchMedia("(max-width:650px)").matches) $("messages").scrollTop = $("messages").scrollHeight;
+}
+function renderMessage(message) {
+  const mine = message.sender_id === currentUser.id;
+  const sender = profilesById[message.sender_id] || (mine ? currentProfile : null);
+  const name = sender?.display_name || sender?.username || (mine ? "You" : "Member");
+  const box = document.createElement("div");
+  box.className = "msg" + (mine ? " mine" : "");
+  const avatar = document.createElement("div");
+  avatar.className = "avatar" + (mine ? "" : " purple");
+  avatar.textContent = initials(name);
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  if (message.message_type === "sticker") {
+    const sticker = document.createElement("div");
+    sticker.className = "sticker";
+    sticker.textContent = message.body;
+    bubble.appendChild(sticker);
+  } else {
+    bubble.append(document.createTextNode(message.body || ""));
+  }
+  const stamp = document.createElement("span");
+  stamp.className = "stamp";
+  stamp.textContent = new Date(message.created_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) + (mine ? " ✓" : "");
+  bubble.appendChild(stamp);
+  box.append(avatar, bubble);
+  return box;
+}
+async function loadMessages(id) {
+  const { data, error } = await supabase.from("messages").select("*")
+    .eq("conversation_id", id).order("created_at", { ascending: true }).limit(150);
+  if (error) throw error;
+  const box = $("messages");
+  box.innerHTML = '<div class="day">YOUR CONVERSATION</div>';
+  for (const message of data || []) box.appendChild(renderMessage(message));
+  box.scrollTop = box.scrollHeight;
+}
+function subscribeToMessages(id) {
+  if (messageChannel) supabase.removeChannel(messageChannel);
+  messageChannel = supabase.channel("messages-" + id)
+    .on("postgres_changes", {event:"INSERT",schema:"public",table:"messages",filter:"conversation_id=eq." + id}, async payload => {
+      const msg = payload.new;
+      if (msg.sender_id !== currentUser.id) {
+        const { data } = await supabase.from("profiles").select("id,username,display_name").eq("id", msg.sender_id).maybeSingle();
+        if (data) profilesById[data.id] = data;
+      }
+      if (activeConversation === id) {
+        const box = $("messages");
+        if (!box.querySelector('[data-message-id="' + msg.id + '"]')) {
+          const node = renderMessage(msg);
+          node.dataset.messageId = msg.id;
+          box.appendChild(node);
+          box.scrollTop = box.scrollHeight;
+        }
+      }
+      loadConversations().catch(console.error);
+    }).subscribe();
+}
+async function sendMessage(body, type = "text") {
+  if (!activeConversation || !body.trim()) return;
+  const { error } = await supabase.from("messages").insert({
+    conversation_id: activeConversation, sender_id: currentUser.id, body: body.trim(), message_type: type
+  });
+  if (error) throw error;
+}
+async function startConversation() {
+  const username = prompt("Enter the exact username of the person you want to message:");
+  if (!username) return;
+  const clean = username.trim().replace(/^@/, "").toLowerCase();
+  if (clean === currentProfile.username) return notice("That's your own username 🙂");
+  const { data: person, error } = await supabase.from("profiles").select("id,username,display_name").eq("username", clean).maybeSingle();
+  if (error) throw error;
+  if (!person) return notice("No user found with that username.");
+  const { data: mine, error: mineError } = await supabase.from("conversation_members").select("conversation_id").eq("user_id", currentUser.id);
+  if (mineError) throw mineError;
+  const mineIds = (mine || []).map(x => x.conversation_id);
+  if (mineIds.length) {
+    const { data: theirs, error: theirError } = await supabase.from("conversation_members")
+      .select("conversation_id").eq("user_id", person.id).in("conversation_id", mineIds);
+    if (theirError) throw theirError;
+    if (theirs?.length) {
+      const existing = conversations.find(x => x.conversation_id === theirs[0].conversation_id);
+      if (existing) return openConversation(existing.conversation_id);
+    }
+  }
+  const { data: conversation, error: createError } = await supabase.from("conversations")
+    .insert({type:"direct",created_by:currentUser.id}).select().single();
+  if (createError) throw createError;
+  const { error: joinError } = await supabase.from("conversation_members").insert([
+    {conversation_id:conversation.id,user_id:currentUser.id},
+    {conversation_id:conversation.id,user_id:person.id}
+  ]);
+  if (joinError) throw joinError;
+  await loadConversations();
+  await openConversation(conversation.id);
+}
+function closePicker() {
+  if (picker) picker.remove();
+  picker = null;
+}
+function openPicker(kind) {
+  closePicker();
+  const tray = document.createElement("div");
+  tray.className = "chat-picker";
+  const title = document.createElement("div");
+  title.className = "picker-title";
+  title.textContent = kind === "emoji" ? "Emoji" : "Stickers";
+  tray.appendChild(title);
+  const items = kind === "emoji"
+    ? ["😀","😃","😄","😁","😆","🥹","😂","🤣","😊","😍","🥰","😘","😎","🤔","🙄","😭","😤","🤯","🤗","🫶","❤️","🧡","💛","💚","💙","💜","✨","🔥","🎉","🙌","👍","🙏","💀","🐸","🐻","🦊","🐱","🌈","🍓","🍕"]
+    : ["🐸✨","🥹💖","🦊","🌈","🍓💫","🐻","😎","💀","🫶","🌻","🐱","🎀","⭐","🍄","🦋","🍉"];
+  const grid = document.createElement("div");
+  grid.className = "picker-grid";
+  for (const item of items) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = item;
+    b.addEventListener("click", async () => {
+      try {
+        if (kind === "emoji") {
+          const input = $("messageInput");
+          input.value += item;
+          input.focus();
+        } else {
+          await sendMessage(item, "sticker");
+        }
+        closePicker();
+      } catch (e) { notice(e.message || "Could not send."); }
+    });
+    grid.appendChild(b);
+  }
+  tray.appendChild(grid);
+  $("composerwrap").appendChild(tray);
+  picker = tray;
+}
+async function boot() {
+  $("authGate").hidden = false;
+  $("appRoot").classList.add("auth-locked");
+  $("authForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const mode = $("authMode").value;
+    const email = $("authEmail").value.trim();
+    const password = $("authPassword").value;
+    const username = $("authUsername").value.trim().toLowerCase().replace(/[^a-z0-9_]/g,"");
+    if (mode === "signup" && username.length < 3) return setAuthMessage("Username needs at least 3 letters or numbers.", true);
+    $("authSubmit").disabled = true;
+    setAuthMessage(mode === "signup" ? "Creating your account..." : "Signing you in...");
+    try {
+      if (mode === "signup") {
+        const {data,error} = await supabase.auth.signUp({email,password,options:{data:{username,display_name:username}}});
+        if (error) throw error;
+        if (!data.session) {
+          setAuthMessage("Check your email to confirm your account, then come back and sign in.");
+          return;
+        }
+      } else {
+        const {error} = await supabase.auth.signInWithPassword({email,password});
+        if (error) throw error;
+      }
+      await startApp();
+    } catch (e) { setAuthMessage(e.message || "Authentication failed.", true); }
+    finally { $("authSubmit").disabled = false; }
+  });
+  $("authModeToggle").addEventListener("click", () => {
+    const signup = $("authMode").value !== "signup";
+    $("authMode").value = signup ? "signup" : "login";
+    $("authUsernameWrap").hidden = !signup;
+    $("authSubmit").textContent = signup ? "Create account" : "Sign in";
+    $("authModeToggle").textContent = signup ? "Already have an account? Sign in" : "New here? Create an account";
+    setAuthMessage("");
+  });
+  $("newChatButton").addEventListener("click", () => startConversation().catch(e => notice(e.message || "Could not start chat.")));
+  $("sendform").addEventListener("submit", async e => {
+    e.preventDefault();
+    const input = $("messageInput");
+    const value = input.value.trim();
+    if (!value) return;
+    input.value = "";
+    try { await sendMessage(value); }
+    catch (err) { input.value = value; notice(err.message || "Message could not be sent."); }
+  });
+  $("emojiButton").addEventListener("click", () => openPicker("emoji"));
+  $("stickerButton").addEventListener("click", () => openPicker("sticker"));
+  $("search").addEventListener("input", e => {
+    const term = e.target.value.toLowerCase();
+    document.querySelectorAll(".chatrow").forEach(row => row.style.display = row.dataset.name.includes(term) ? "flex" : "none");
+  });
+  $("authSignOut").addEventListener("click", async () => { await supabase.auth.signOut(); location.reload(); });
+  const {data:{session}} = await supabase.auth.getSession();
+  if (session) await startApp();
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") { currentUser = null; showAuth(); }
+  });
+}
+async function startApp() {
+  const {data:{user},error} = await supabase.auth.getUser();
+  if (error || !user) return showAuth();
+  currentUser = user;
+  try {
+    await ensureProfile();
+    renderProfile();
+    hideAuth();
+    await loadConversations();
+  } catch (e) {
+    showAuth();
+    setAuthMessage("Account connected, but profile setup failed: " + (e.message || "unknown error"), true);
+  }
+}
+boot().catch(e => setAuthMessage("Could not connect to Chit Chat: " + (e.message || "unknown error"), true));
