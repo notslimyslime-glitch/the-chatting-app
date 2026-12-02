@@ -1,0 +1,8 @@
+name = "chit-chat"
+pages_build_output_dir = "."
+compatibility_date = "2026-12-02"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "chit-chat-db"
+database_id = "0dde1b21-0e55-49bc-bccb-3262e569378e"
