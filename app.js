@@ -20,6 +20,7 @@ function notice(message) {
   el.classList.add("show");
   window.setTimeout(() => el.classList.remove("show"), 2600);
 }
+window.toast = notice;
 function escapeHtml(value = "") {
   return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
