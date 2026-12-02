@@ -137,7 +137,7 @@ async function openConversation(id) {
   subscribeToMessages(id);
   if (window.matchMedia("(max-width:650px)").matches) $("messages").scrollTop = $("messages").scrollHeight;
 }
-function renderMessage(message) {
+async function renderMessage(message) {
   const mine = message.sender_id === currentUser.id;
   const sender = profilesById[message.sender_id] || (mine ? currentProfile : null);
   const name = sender?.display_name || sender?.username || (mine ? "You" : "Member");
@@ -153,6 +153,22 @@ function renderMessage(message) {
     sticker.className = "sticker";
     sticker.textContent = message.body;
     bubble.appendChild(sticker);
+  } else if (["image","video"].includes(message.message_type) && message.attachment_url) {
+    const { data, error } = await supabase.storage.from("chat-uploads").createSignedUrl(message.attachment_url, 3600);
+    if (!error && data?.signedUrl) {
+      const media = document.createElement(message.message_type === "image" ? "img" : "video");
+      media.src = data.signedUrl;
+      media.alt = "Shared media";
+      if (message.message_type === "video") media.controls = true;
+      bubble.appendChild(media);
+    } else {
+      bubble.append(document.createTextNode("Attachment unavailable"));
+    }
+    if (message.body) {
+      const caption = document.createElement("div");
+      caption.textContent = message.body;
+      bubble.appendChild(caption);
+    }
   } else {
     bubble.append(document.createTextNode(message.body || ""));
   }
@@ -169,7 +185,7 @@ async function loadMessages(id) {
   if (error) throw error;
   const box = $("messages");
   box.innerHTML = '<div class="day">YOUR CONVERSATION</div>';
-  for (const message of data || []) box.appendChild(renderMessage(message));
+  for (const message of data || []) box.appendChild(await renderMessage(message));
   box.scrollTop = box.scrollHeight;
 }
 function subscribeToMessages(id) {
@@ -184,7 +200,7 @@ function subscribeToMessages(id) {
       if (activeConversation === id) {
         const box = $("messages");
         if (!box.querySelector('[data-message-id="' + msg.id + '"]')) {
-          const node = renderMessage(msg);
+          const node = await renderMessage(msg);
           node.dataset.messageId = msg.id;
           box.appendChild(node);
           box.scrollTop = box.scrollHeight;
@@ -193,12 +209,33 @@ function subscribeToMessages(id) {
       loadConversations().catch(console.error);
     }).subscribe();
 }
-async function sendMessage(body, type = "text") {
-  if (!activeConversation || !body.trim()) return;
+async function sendMessage(body, type = "text", attachmentUrl = null) {
+  if (!activeConversation || (!body.trim() && !attachmentUrl)) return;
   const { error } = await supabase.from("messages").insert({
-    conversation_id: activeConversation, sender_id: currentUser.id, body: body.trim(), message_type: type
+    conversation_id: activeConversation, sender_id: currentUser.id,
+    body: body.trim(), message_type: type, attachment_url: attachmentUrl
   });
   if (error) throw error;
+}
+async function uploadMedia(file, kind) {
+  if (!activeConversation) return notice("Open a conversation first.");
+  const allowed = kind === "image"
+    ? ["image/jpeg","image/png","image/webp","image/gif"]
+    : ["video/mp4","video/webm"];
+  if (!allowed.includes(file.type)) return notice("That file type isn't supported.");
+  if (file.size > 25 * 1024 * 1024) return notice("Files must be under 25 MB.");
+  const path = activeConversation + "/" + currentUser.id + "/" + crypto.randomUUID();
+  notice("Uploading...");
+  const { error: uploadError } = await supabase.storage.from("chat-uploads").upload(path, file, {
+    contentType: file.type, upsert: false
+  });
+  if (uploadError) throw uploadError;
+  try {
+    await sendMessage(file.name, kind, path);
+  } catch (e) {
+    await supabase.storage.from("chat-uploads").remove([path]);
+    throw e;
+  }
 }
 async function startConversation() {
   const username = prompt("Enter the exact username of the person you want to message:");
@@ -323,6 +360,16 @@ async function boot() {
     document.querySelectorAll(".chatrow").forEach(row => row.style.display = row.dataset.name.includes(term) ? "flex" : "none");
   });
   $("authSignOut").addEventListener("click", async () => { await supabase.auth.signOut(); location.reload(); });
+  $("photo").addEventListener("change", async e => {
+    const file = e.target.files?.[0];
+    if (file) try { await uploadMedia(file, "image"); } catch (err) { notice(err.message || "Upload failed."); }
+    e.target.value = "";
+  });
+  $("video").addEventListener("change", async e => {
+    const file = e.target.files?.[0];
+    if (file) try { await uploadMedia(file, "video"); } catch (err) { notice(err.message || "Upload failed."); }
+    e.target.value = "";
+  });
   const {data:{session}} = await supabase.auth.getSession();
   if (session) await startApp();
   supabase.auth.onAuthStateChange((event, session) => {
