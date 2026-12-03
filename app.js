@@ -70,7 +70,13 @@ function renderProfile() {
   const small = document.querySelector(".profile small");
   if (small) small.textContent = "@" + (currentProfile?.username || "");
   const avatar = document.querySelector(".profile .avatar");
-  if (avatar) avatar.textContent = initials(label);
+  if (avatar) avatar.innerHTML = currentProfile?.avatar_url
+    ? '<img src="' + escapeHtml(currentProfile.avatar_url) + '" alt="">'
+    : escapeHtml(initials(label));
+  const sidebarAvatar = $("sidebarProfileAvatar");
+  if (sidebarAvatar) sidebarAvatar.innerHTML = currentProfile?.avatar_url
+    ? '<img src="' + escapeHtml(currentProfile.avatar_url) + '" alt="">'
+    : escapeHtml(initials(label));
 }
 async function loadConversations() {
   const { data, error } = await supabase.from("conversation_members")
@@ -83,6 +89,14 @@ async function loadConversations() {
     ? await supabase.from("conversation_members").select("conversation_id,user_id,last_read_at").in("conversation_id", ids)
     : { data: [], error: null };
   if (membersError) throw membersError;
+  const { data: recentMessages, error: recentError } = ids.length
+    ? await supabase.from("messages").select("id,conversation_id,sender_id,body,message_type,created_at").in("conversation_id", ids).order("created_at", { ascending: false }).limit(500)
+    : { data: [], error: null };
+  if (recentError) throw recentError;
+  const latestByConversation = new Map();
+  for (const message of recentMessages || []) {
+    if (!latestByConversation.has(message.conversation_id)) latestByConversation.set(message.conversation_id, message);
+  }
   const otherIds = [...new Set((memberships || []).map(x => x.user_id).filter(id => id !== currentUser.id))];
   profilesById = {};
   if (otherIds.length) {
@@ -97,27 +111,57 @@ async function loadConversations() {
     row.label = row.conversations.type === "group"
       ? row.conversations.title || "Group chat"
       : row.otherProfile?.display_name || row.otherProfile?.username || "New conversation";
+    row.lastMessage = latestByConversation.get(row.conversation_id) || null;
+    row.hasUnread = !!row.lastMessage &&
+      row.lastMessage.sender_id !== currentUser.id &&
+      (!row.last_read_at || new Date(row.lastMessage.created_at) > new Date(row.last_read_at));
   }
   renderConversationList();
   if (activeConversation && !ids.includes(activeConversation)) activeConversation = null;
   if (!activeConversation && conversations.length && !window.matchMedia("(max-width:760px)").matches) await openConversation(conversations[0].conversation_id);
   if (!conversations.length) renderEmptyState();
 }
+function formatChatTime(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+  const yesterday = new Date(now); yesterday.setDate(now.getDate()-1);
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  if ((now-date) < 6*24*60*60*1000) return date.toLocaleDateString([], {weekday:"short"});
+  return date.toLocaleDateString([], {month:"short",day:"numeric"});
+}
 function renderConversationList() {
   const list = $("chatlist");
+  if (!list) return;
   list.innerHTML = "";
+  if (!conversations.length) {
+    list.innerHTML = '<div class="chat-loading">No conversations yet. Tap + to start one.</div>';
+    return;
+  }
   for (const row of conversations) {
-    const p = row.otherProfile;
+    const person = row.otherProfile;
     const name = row.label;
+    const last = row.lastMessage;
+    let preview = !last ? "Start a conversation" :
+      last.message_type === "image" ? "Photo" :
+      last.message_type === "video" ? "Video" :
+      last.message_type === "sticker" ? "Sticker" :
+      (last.body || "Message").replace(/\s+/g," ").slice(0,90);
+    if (last && last.sender_id === currentUser.id) preview = "You: " + preview;
+    const avatar = person?.avatar_url
+      ? '<div class="avatar"><img src="' + escapeHtml(person.avatar_url) + '" alt=""></div>'
+      : '<div class="avatar">' + escapeHtml(initials(name)) + '</div>';
     const el = document.createElement("button");
     el.type = "button";
-    el.className = "chatrow" + (row.conversation_id === activeConversation ? " selected" : "");
+    el.className = "chatrow" + (row.conversation_id === activeConversation ? " selected" : "") + (row.hasUnread ? " has-unread" : "");
     el.dataset.name = name.toLowerCase();
     el.dataset.conversationId = row.conversation_id;
-    el.innerHTML = '<div class="avatar purple">' + escapeHtml(initials(name)) + '</div>' +
+    el.innerHTML = avatar +
       '<div class="chatmeta"><strong>' + escapeHtml(name) + '</strong><span>' +
-      escapeHtml(row.conversations.type === "group" ? "Group conversation" : (p ? "@" + p.username : "Start chatting")) +
-      '</span></div><span class="time"> </span>';
+      escapeHtml(preview) + '</span></div><div class="chat-row-meta"><time>' +
+      escapeHtml(formatChatTime(last?.created_at)) + '</time>' +
+      (row.hasUnread ? '<i class="unread-dot" aria-label="Unread message"></i>' : '') + '</div>';
     el.addEventListener("click", () => openConversation(row.conversation_id));
     list.appendChild(el);
   }
@@ -138,7 +182,7 @@ async function openConversation(id) {
   renderConversationList();
   $("activeName").textContent = row.label;
   $("activeAvatar").textContent = initials(row.label);
-  $("activeStatus").textContent = row.conversations.type === "group" ? "Group conversation" : "Chit Chat";
+  $("activeStatus").textContent = row.conversations.type === "group" ? "Group conversation" : (row.otherProfile?.username ? "@" + row.otherProfile.username : "Private conversation");
   $("detailName").textContent = row.label;
   $("detailStatus").textContent = row.conversations.type === "group" ? "Group" : (row.otherProfile?.username ? "@" + row.otherProfile.username : "Private conversation");
   const detailAvatar = document.querySelector(".details-person .avatar");
@@ -580,7 +624,7 @@ function renderSection(section) {
       <div class="profile-page">
         <div class="profile-banner"><button class="profile-banner-close" type="button" data-open-section="chats" aria-label="Back to chats">×</button></div>
         <div class="profile-identity">
-          <div class="profile-hero-avatar">${escapeHtml(initials(name))}</div>
+          <div class="profile-hero-avatar">${currentProfile?.avatar_url ? '<img src="' + escapeHtml(currentProfile.avatar_url) + '" alt="Profile photo">' : escapeHtml(initials(name))}</div>
           <h1>${escapeHtml(name)}</h1><div class="profile-handle">@${escapeHtml(username)}</div>
           <button class="section-btn profile-edit" type="button" data-open-section="edit-profile">✎ Edit Profile</button>
         </div>
@@ -606,7 +650,7 @@ function renderSection(section) {
     view.innerHTML = sectionShell("PROFILE / EDIT","Edit Profile","Update how people see you on Chit Chat.",`
       <button class="section-btn secondary" data-open-section="profile" style="margin-bottom:14px">← Back to Profile</button>
       <div class="section-card">
-        <div class="profile-edit-preview"><div class="avatar profile-large">${escapeHtml(initials(name))}</div><div><strong>${escapeHtml(name)}</strong><small>@${escapeHtml(username)}</small></div></div>
+        <div class="profile-edit-preview"><div class="avatar profile-large">${currentProfile?.avatar_url ? '<img src="' + escapeHtml(currentProfile.avatar_url) + '" alt="Profile photo">' : escapeHtml(initials(name))}</div><div><strong>${escapeHtml(name)}</strong><small>@${escapeHtml(username)}</small></div></div>
         <label class="section-field">Display name<input id="profileDisplayName" aria-label="Display name" value="${escapeHtml(name)}" maxlength="40" placeholder="Your display name"></label>
         <div class="section-note">Your username stays the same. This only changes the name shown in chats.</div>
         <button class="section-btn" id="saveProfileName" style="margin-top:15px">Save changes</button>
