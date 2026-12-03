@@ -355,7 +355,7 @@ async function uploadMedia(file, kind) {
   });
   if (uploadError) throw uploadError;
   try {
-    await sendMessage(file.name, kind, path);
+    await sendMessage("", kind, path);
   } catch (e) {
     await supabase.storage.from("chat-uploads").remove([path]);
     throw e;
@@ -802,12 +802,10 @@ async function boot() {
   $("authSignOut").addEventListener("click", async () => { await supabase.auth.signOut(); location.reload(); });
   $("photo").addEventListener("change", async e => {
     const file = e.target.files?.[0];
-    if (file) try { await uploadMedia(file, "image"); } catch (err) { notice(err.message || "Upload failed."); }
-    e.target.value = "";
-  });
-  $("video").addEventListener("change", async e => {
-    const file = e.target.files?.[0];
-    if (file) try { await uploadMedia(file, "video"); } catch (err) { notice(err.message || "Upload failed."); }
+    if (file) {
+      const kind = file.type.startsWith("video/") ? "video" : "image";
+      try { await uploadMedia(file, kind); } catch (err) { notice(err.message || "Upload failed."); }
+    }
     e.target.value = "";
   });
   const {data:{session}} = await supabase.auth.getSession();
