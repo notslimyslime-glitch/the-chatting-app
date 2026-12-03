@@ -794,7 +794,6 @@ async function boot() {
     try { await sendMessage(value); }
     catch (err) { input.value = value; notice(err.message || "Message could not be sent."); }
   });
-  $("stickerButton").addEventListener("click", () => openPicker("sticker"));
   $("search").addEventListener("input", e => {
     const term = e.target.value.toLowerCase();
     document.querySelectorAll(".chatrow").forEach(row => row.style.display = row.dataset.name.includes(term) ? "flex" : "none");
