@@ -12,6 +12,8 @@ let messageChannel = null;
 let conversations = [];
 let profilesById = {};
 let picker = null;
+let typingClearTimer = null;
+let typingStopTimer = null;
 
 function notice(message) {
   const el = $("toast");
@@ -68,13 +70,13 @@ function renderProfile() {
 }
 async function loadConversations() {
   const { data, error } = await supabase.from("conversation_members")
-    .select("conversation_id, joined_at, conversations!inner(id,type,title,created_at)")
+    .select("conversation_id, joined_at, last_read_at, conversations!inner(id,type,title,created_at)")
     .eq("user_id", currentUser.id).order("joined_at", { ascending: false });
   if (error) throw error;
   conversations = data || [];
   const ids = conversations.map(x => x.conversation_id);
   const { data: memberships, error: membersError } = ids.length
-    ? await supabase.from("conversation_members").select("conversation_id,user_id").in("conversation_id", ids)
+    ? await supabase.from("conversation_members").select("conversation_id,user_id,last_read_at").in("conversation_id", ids)
     : { data: [], error: null };
   if (membersError) throw membersError;
   const otherIds = [...new Set((memberships || []).map(x => x.user_id).filter(id => id !== currentUser.id))];
@@ -124,6 +126,7 @@ function renderEmptyState() {
 }
 async function openConversation(id) {
   activeConversation = id;
+  $("appRoot").classList.add("show-chat");
   const row = conversations.find(x => x.conversation_id === id);
   if (!row) return;
   renderConversationList();
@@ -134,9 +137,10 @@ async function openConversation(id) {
   $("detailStatus").textContent = row.conversations.type === "group" ? "Group" : (row.otherProfile?.username ? "@" + row.otherProfile.username : "Private conversation");
   const detailAvatar = document.querySelector(".details-person .avatar");
   if (detailAvatar) detailAvatar.textContent = initials(row.label);
+  await markConversationRead(id);
   await loadMessages(id);
   subscribeToMessages(id);
-  if (window.matchMedia("(max-width:650px)").matches) $("messages").scrollTop = $("messages").scrollHeight;
+  if (window.matchMedia("(max-width:760px)").matches) $("messages").scrollTop = $("messages").scrollHeight;
 }
 async function renderMessage(message) {
   const mine = message.sender_id === currentUser.id;
@@ -189,9 +193,42 @@ async function loadMessages(id) {
   for (const message of data || []) box.appendChild(await renderMessage(message));
   box.scrollTop = box.scrollHeight;
 }
+async function markConversationRead(id) {
+  const readAt = new Date().toISOString();
+  const { error } = await supabase.from("conversation_members").update({last_read_at:readAt})
+    .eq("conversation_id", id).eq("user_id", currentUser.id);
+  if (error) console.warn("Read receipt update failed:", error.message);
+  const row = conversations.find(x => x.conversation_id === id);
+  const mine = row?.members?.find(m => m.user_id === currentUser.id);
+  if (mine) mine.last_read_at = readAt;
+}
+function showTyping(username) {
+  let el = $("typingIndicator");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "typingIndicator";
+    el.className = "typing";
+    $("messages").appendChild(el);
+  }
+  el.textContent = username + " is typing…";
+  clearTimeout(typingClearTimer);
+  typingClearTimer = setTimeout(() => el.remove(), 2200);
+}
 function subscribeToMessages(id) {
   if (messageChannel) supabase.removeChannel(messageChannel);
-  messageChannel = supabase.channel("messages-" + id)
+  messageChannel = supabase.channel("conversation-live-" + id, {config:{presence:{key:currentUser.id}}})
+    .on("presence", {event:"sync"}, () => {
+      const state = messageChannel.presenceState();
+      const onlineIds = Object.keys(state).filter(key => key !== currentUser.id);
+      const row = conversations.find(x => x.conversation_id === id);
+      if (activeConversation === id && row?.conversations.type !== "group") {
+        const online = row?.members?.some(m => onlineIds.includes(m.user_id));
+        $("activeStatus").textContent = online ? "● Online now" : "Offline";
+      }
+    })
+    .on("broadcast", {event:"typing"}, ({payload}) => {
+      if (payload?.user_id !== currentUser.id && activeConversation === id) showTyping(payload?.username || "Someone");
+    })
     .on("postgres_changes", {event:"INSERT",schema:"public",table:"messages",filter:"conversation_id=eq." + id}, async payload => {
       const msg = payload.new;
       if (msg.sender_id !== currentUser.id) {
@@ -199,6 +236,7 @@ function subscribeToMessages(id) {
         if (data) profilesById[data.id] = data;
       }
       if (activeConversation === id) {
+        await markConversationRead(id);
         const box = $("messages");
         if (!box.querySelector('[data-message-id="' + msg.id + '"]')) {
           const node = await renderMessage(msg);
@@ -208,7 +246,11 @@ function subscribeToMessages(id) {
         }
       }
       loadConversations().catch(console.error);
-    }).subscribe();
+    }).subscribe(async status => {
+      if (status === "SUBSCRIBED") {
+        await messageChannel.track({user_id:currentUser.id,username:currentProfile.username,online_at:new Date().toISOString()});
+      }
+    });
 }
 async function sendMessage(body, type = "text", attachmentUrl = null) {
   if (!activeConversation || (!body.trim() && !attachmentUrl)) return;
@@ -344,6 +386,13 @@ async function boot() {
     setAuthMessage("");
   });
   $("newChatButton").addEventListener("click", () => startConversation().catch(e => notice(e.message || "Could not start chat.")));
+  $("mobileBackButton")?.addEventListener("click", () => $("appRoot").classList.remove("show-chat"));
+  $("messageInput").addEventListener("input", () => {
+    if (!messageChannel) return;
+    messageChannel.send({type:"broadcast",event:"typing",payload:{user_id:currentUser.id,username:currentProfile?.username,is_typing:true}});
+    clearTimeout(typingStopTimer);
+    typingStopTimer = setTimeout(() => messageChannel?.send({type:"broadcast",event:"typing",payload:{user_id:currentUser.id,username:currentProfile?.username,is_typing:false}}), 900);
+  });
   $("sendform").addEventListener("submit", async e => {
     e.preventDefault();
     const input = $("messageInput");
