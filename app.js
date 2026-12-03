@@ -643,8 +643,10 @@ function renderSection(section) {
         <div class="setting-row"><div><strong>Reduce animations</strong><small>Keep motion subtle</small></div><input id="prefMotion" type="checkbox" ${localStorage.getItem("cc-reduce-motion")==="true"?"checked":""} style="width:22px;height:22px;accent-color:#9ab4a8"></div>
       </div><button class="section-btn" id="saveAppearance">Save appearance</button><span id="appearanceStatus" style="margin-left:12px;color:#9ab4a8;font-size:12px"></span>`);
   } else if (section === "friends") {
-    view.innerHTML = sectionShell("PEOPLE","Find your people","Search by username and jump straight into a conversation.",`
-      <div class="section-card"><label class="section-field">Search username<input id="friendSearch" placeholder="Type a username, e.g. alex"></label><button class="section-btn" id="friendSearchButton">Find people</button><div id="friendResults" style="margin-top:18px"></div></div>`);
+    view.innerHTML = sectionShell("PEOPLE","Your people","Send requests, accept people, and manage your connections.",`
+      <div class="section-card"><label class="section-field">Find someone<input id="friendSearch" placeholder="Search username"></label><button class="section-btn" id="friendSearchButton">Search people</button><div id="friendResults" style="margin-top:18px"></div></div>
+      <div class="section-card"><div class="section-kicker">Friend requests and connections</div><div id="friendLists">Loading your people…</div></div>`);
+    loadFriendships();
   } else if (section === "stories") {
     const stories = activeStories || [];
     const items = stories.map(story => '<div class="section-row"><div class="avatar">'+escapeHtml(initials(story.body||"Story"))+'</div><div class="section-row-copy"><strong>'+escapeHtml(story.body)+'</strong><small>Expires '+new Date(story.expires_at).toLocaleString()+'</small></div><button class="section-btn secondary" data-open-story="'+story.id+'">View</button></div>').join("");
@@ -664,13 +666,85 @@ async function loadExplorePeople() {
   if (error) { target.textContent = "Could not load people right now."; return; }
   target.innerHTML = (data||[]).map(person => '<div class="person-tile"><div class="avatar">'+escapeHtml(initials(person.display_name||person.username))+'</div><div style="min-width:0;flex:1"><strong>'+escapeHtml(person.display_name||person.username)+'</strong><small>@'+escapeHtml(person.username)+'</small></div><button class="section-btn secondary" data-start-user="'+escapeHtml(person.username)+'">Chat</button></div>').join("") || '<p style="color:#89968f">No other profiles yet.</p>';
 }
+let friendships = [];
+let friendshipProfiles = {};
+
+function pairFor(userId) {
+  return [currentUser.id,userId].sort();
+}
+function friendshipStatus(userId) {
+  const pair = pairFor(userId);
+  return friendships.find(row => row.user_a === pair[0] && row.user_b === pair[1]) || null;
+}
+async function loadFriendships() {
+  const target = $("friendLists");
+  if (!target || !currentUser) return;
+  const {data,error} = await supabase.from("friendships").select("*")
+    .or("user_a.eq."+currentUser.id+",user_b.eq."+currentUser.id)
+    .order("updated_at",{ascending:false});
+  if (error) { target.textContent = "Could not load friends: " + error.message; return; }
+  friendships = data || [];
+  const ids = [...new Set(friendships.map(row => row.user_a === currentUser.id ? row.user_b : row.user_a))];
+  const {data:people,error:peopleError} = ids.length
+    ? await supabase.from("profiles").select("id,username,display_name").in("id",ids)
+    : {data:[],error:null};
+  if (peopleError) { target.textContent = peopleError.message; return; }
+  friendshipProfiles = Object.fromEntries((people||[]).map(person=>[person.id,person]));
+  const incoming = friendships.filter(row=>row.status==="pending" && row.requested_by!==currentUser.id);
+  const outgoing = friendships.filter(row=>row.status==="pending" && row.requested_by===currentUser.id);
+  const accepted = friendships.filter(row=>row.status==="accepted");
+  const rowHtml = (row,action,label) => {
+    const id = row.user_a===currentUser.id ? row.user_b : row.user_a;
+    const person = friendshipProfiles[id] || {};
+    const name = person.display_name || person.username || "Member";
+    return '<div class="section-row"><div class="avatar">'+escapeHtml(initials(name))+'</div><div class="section-row-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username||"")+'</small></div><button class="section-btn secondary" data-friend-action="'+action+'" data-friendship-id="'+row.id+'" data-user-id="'+id+'" '+(person.username?'':'disabled')+'>'+label+'</button></div>';
+  };
+  target.innerHTML =
+    '<h3>Incoming · '+incoming.length+'</h3>'+(incoming.map(row=>rowHtml(row,"accept","Accept")).join("")||'<p class="section-note">No new requests.</p>')+
+    '<h3>Sent · '+outgoing.length+'</h3>'+(outgoing.map(row=>rowHtml(row,"cancel","Cancel")).join("")||'<p class="section-note">No pending requests sent.</p>')+
+    '<h3>Friends · '+accepted.length+'</h3>'+(accepted.map(row=>rowHtml(row,"message","Message")).join("")||'<p class="section-note">Your friend list is empty for now.</p>');
+}
 async function searchFriends() {
   const term = $("friendSearch")?.value.trim().replace(/^@/,"").toLowerCase();
   const target = $("friendResults");
   if (!term || !target) return;
-  const {data,error} = await supabase.from("profiles").select("id,username,display_name").ilike("username","%"+term+"%").neq("id",currentUser.id).limit(12);
+  const {data,error} = await supabase.from("profiles").select("id,username,display_name")
+    .ilike("username","%"+term+"%").neq("id",currentUser.id).limit(12);
   if (error) { target.textContent = error.message; return; }
-  target.innerHTML = (data||[]).map(person => '<div class="section-row"><div class="avatar">'+escapeHtml(initials(person.display_name||person.username))+'</div><div class="section-row-copy"><strong>'+escapeHtml(person.display_name||person.username)+'</strong><small>@'+escapeHtml(person.username)+'</small></div><button class="section-btn secondary" data-start-user="'+escapeHtml(person.username)+'">Message</button></div>').join("") || '<p style="color:#89968f;font-size:13px">No matching usernames found.</p>';
+  target.innerHTML = (data||[]).map(person => {
+    const relation = friendshipStatus(person.id);
+    let action = "send", label = "Add friend", disabled = "";
+    if (relation?.status==="accepted") { action="message"; label="Message"; }
+    else if (relation?.requested_by===currentUser.id) { action="cancel"; label="Request sent"; }
+    else if (relation?.status==="pending") { action="accept"; label="Accept request"; }
+    return '<div class="section-row"><div class="avatar">'+escapeHtml(initials(person.display_name||person.username))+'</div><div class="section-row-copy"><strong>'+escapeHtml(person.display_name||person.username)+'</strong><small>@'+escapeHtml(person.username)+'</small></div><button class="section-btn secondary" data-friend-action="'+action+'" data-user-id="'+person.id+'" '+disabled+'>'+label+'</button></div>';
+  }).join("") || '<p class="section-note">No matching usernames found.</p>';
+}
+async function performFriendAction(button) {
+  const action = button.dataset.friendAction;
+  const userId = button.dataset.userId;
+  const rowId = button.dataset.friendshipId;
+  if (action==="send") {
+    const [user_a,user_b] = pairFor(userId);
+    const {error} = await supabase.from("friendships").insert({user_a,user_b,requested_by:currentUser.id,status:"pending"});
+    if (error) throw error;
+    notice("Friend request sent.");
+  } else if (action==="accept") {
+    const {error} = await supabase.from("friendships").update({status:"accepted",updated_at:new Date().toISOString()}).eq("id",rowId).eq("status","pending");
+    if (error) throw error;
+    notice("Friend request accepted.");
+  } else if (action==="cancel" || action==="remove") {
+    const {error} = await supabase.from("friendships").delete().eq("id",rowId);
+    if (error) throw error;
+    notice(action==="remove" ? "Friend removed." : "Request removed.");
+  } else if (action==="message") {
+    const person = friendshipProfiles[userId];
+    const username = person?.username || (await supabase.from("profiles").select("username").eq("id",userId).single()).data?.username;
+    if (username) { switchSection("chats"); await startConversation(username); }
+    return;
+  }
+  await loadFriendships();
+  if ($("friendSearch")?.value.trim()) await searchFriends();
 }
 
 async function boot() {
@@ -722,6 +796,12 @@ async function boot() {
         switchSection("chats");
         await startConversation(username);
       } catch (error) { notice(error.message || "Could not start chat."); }
+      return;
+    }
+    const friendAction = event.target.closest("[data-friend-action]");
+    if (friendAction) {
+      try { await performFriendAction(friendAction); }
+      catch (error) { notice(error.message || "Friend action failed."); }
       return;
     }
     if (event.target.id === "friendSearchButton") searchFriends();
