@@ -504,7 +504,7 @@ async function loadStories() {
   if (error) { rail.querySelector(".story-loading")?.remove(); console.warn("Stories unavailable:",error.message); return; }
   activeStories = data || [];
   const ids = [...new Set(activeStories.map(story=>story.user_id))];
-  const {data:people} = ids.length ? await supabase.from("profiles").select("id,username,display_name").in("id",ids) : {data:[]};
+  const {data:people} = ids.length ? await supabase.from("profiles").select("id,username,display_name,avatar_url").in("id",ids) : {data:[]};
   const byId = Object.fromEntries((people||[]).map(person=>[person.id,person]));
   rail.innerHTML = "";
   const add = document.createElement("button");
@@ -519,7 +519,13 @@ async function loadStories() {
     const name = person.display_name || person.username || "Member";
     const button = document.createElement("button");
     button.className = "story-item"; button.type = "button";
-    const ring = document.createElement("span"); ring.className = "story-ring"; ring.textContent = initials(name);
+    const ring = document.createElement("span"); ring.className = "story-ring";
+    if (person.avatar_url) {
+      const photo = document.createElement("img");
+      photo.src = person.avatar_url; photo.alt = "";
+      photo.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:50%";
+      ring.appendChild(photo);
+    } else ring.textContent = initials(name);
     const label = document.createElement("small"); label.textContent = userId===currentUser.id ? "You" : name.split(" ")[0];
     button.append(ring,label);
     button.addEventListener("click",()=>viewStory(story,byId));
