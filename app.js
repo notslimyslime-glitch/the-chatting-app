@@ -527,9 +527,9 @@ function applyAppearance(settings = {}) {
 }
 function switchSection(section) {
   const root = $("appRoot");
-  const valid = ["chats","friends","stories","explore","profile","settings"];
+  const valid = ["chats","friends","stories","explore","profile","settings","edit-profile"];
   if (!valid.includes(section)) return;
-  document.querySelectorAll("[data-section]").forEach(button => button.classList.toggle("active", button.dataset.section === section));
+  document.querySelectorAll("[data-section]").forEach(button => button.classList.toggle("active", button.dataset.section === section || (["friends","settings","edit-profile"].includes(section) && button.dataset.section === "profile")));
   if (section === "chats") {
     root.classList.remove("section-mode");
     if (window.matchMedia("(max-width:760px)").matches) root.classList.remove("show-chat");
@@ -550,7 +550,7 @@ function renderSection(section) {
     const savedAccent = localStorage.getItem("cc-accent");
     const accent = !savedAccent || ["#9ab4a8","#8fa99f","#d5e4dc"].includes(savedAccent.toLowerCase()) ? "#d1d1d4" : savedAccent;
     const density = localStorage.getItem("cc-density") || "comfortable";
-    view.innerHTML = sectionShell("MAKE IT YOURS","Your space, your rules","Tune the whole Chit Chat experience.",`
+    view.innerHTML = sectionShell("PROFILE / SETTINGS","Settings","Tune your Chit Chat experience.",`<button class="section-btn secondary" data-open-section="profile" style="margin-bottom:14px">← Back to Profile</button>
       <div class="section-card"><div class="section-kicker">Appearance</div>
         <div class="setting-row"><div><strong>Color theme</strong><small>Choose the mood of the whole app</small></div><select id="prefTheme"><option value="dark" ${theme==="dark"?"selected":""}>Dark</option><option value="light" ${theme==="light"?"selected":""}>Light</option></select></div>
         <div class="setting-row"><div><strong>Accent color</strong><small>Buttons, highlights and active states</small></div><input id="prefAccent" type="color" value="${accent}"></div>
@@ -562,7 +562,7 @@ function renderSection(section) {
         <div class="setting-row"><div><strong>Reduce animations</strong><small>Keep motion subtle</small></div><input id="prefMotion" type="checkbox" ${localStorage.getItem("cc-reduce-motion")==="true"?"checked":""} style="width:22px;height:22px;accent-color:#9ab4a8"></div>
       </div><button class="section-btn" id="saveAppearance">Save appearance</button><span id="appearanceStatus" style="margin-left:12px;color:#9ab4a8;font-size:12px"></span>`);
   } else if (section === "friends") {
-    view.innerHTML = sectionShell("PEOPLE","Your people","Send requests, accept people, and manage your connections.",`
+    view.innerHTML = sectionShell("PROFILE / FRIENDS","Your people","Send requests, accept people, and manage your connections.",`<button class="section-btn secondary" data-open-section="profile" style="margin-bottom:14px">← Back to Profile</button>
       <div class="section-card"><label class="section-field">Find someone<input id="friendSearch" placeholder="Search username"></label><button class="section-btn" id="friendSearchButton">Search people</button><div id="friendResults" style="margin-top:18px"></div></div>
       <div class="section-card"><div class="section-kicker">Friend requests and connections</div><div id="friendLists">Loading your people…</div></div>`);
     loadFriendships();
@@ -582,7 +582,7 @@ function renderSection(section) {
         <div class="profile-identity">
           <div class="profile-hero-avatar">${escapeHtml(initials(name))}</div>
           <h1>${escapeHtml(name)}</h1><div class="profile-handle">@${escapeHtml(username)}</div>
-          <button class="section-btn profile-edit" type="button" id="editProfileButton">✎ Edit Profile</button>
+          <button class="section-btn profile-edit" type="button" data-open-section="edit-profile">✎ Edit Profile</button>
         </div>
         <div class="profile-tabs" role="tablist" aria-label="Profile sections">
           <button class="active" type="button" data-profile-tab="main">Main</button>
@@ -590,19 +590,28 @@ function renderSection(section) {
           <button type="button" data-profile-tab="connections">Connections</button>
         </div>
         <div class="profile-panel" data-profile-panel="main">
-          <div class="profile-info-card"><h3>Profile</h3><div class="profile-info-line"><span>Username</span><strong>@${escapeHtml(username)}</strong></div><div class="profile-info-line"><span>Status</span><strong>On Chit Chat</strong></div></div>
+          <div class="profile-info-card"><h3>Your account</h3><div class="profile-info-line"><span>Username</span><strong>@${escapeHtml(username)}</strong></div><div class="profile-info-line"><span>Display name</span><strong>${escapeHtml(name)}</strong></div></div>
           <div class="profile-shortcuts">
             <button class="profile-shortcut" type="button" data-open-section="friends"><svg class="ico"><use href="#i-users"/></svg> Friends</button>
             <button class="profile-shortcut" type="button" data-open-section="settings"><svg class="ico"><use href="#i-settings"/></svg> Settings</button>
           </div>
-          <div class="profile-info-card" style="margin-top:13px"><h3>About</h3><p>Your Chit Chat profile. Keep your conversations close and your space yours.</p></div>
+          <div class="profile-info-card" style="margin-top:13px"><h3>About</h3><p>Your Chit Chat profile and personal app controls.</p></div>
         </div>
         <div class="profile-panel" data-profile-panel="activity" hidden><div class="profile-info-card"><h3>Activity</h3><p>Your recent chat activity will show up here.</p></div></div>
-        <div class="profile-panel" data-profile-panel="connections" hidden><div class="profile-info-card"><h3>Connections</h3><p>Manage friend requests and your people in the Friends section.</p><button class="section-btn secondary" type="button" data-open-section="friends" style="margin-top:14px">Open Friends</button></div></div>
-        <div class="profile-info-card" style="margin:14px 18px"><label class="section-field">Display name<input id="profileDisplayName" aria-label="Display name" value="${escapeHtml(name)}" maxlength="40"></label><button class="section-btn" id="saveProfileName" style="margin-top:12px">Save display name</button></div>
+        <div class="profile-panel" data-profile-panel="connections" hidden><div class="profile-info-card"><h3>Connections</h3><p>Manage friend requests and your people here.</p><button class="section-btn secondary" type="button" data-open-section="friends" style="margin-top:14px">Open Friends</button></div></div>
       </div>`;
-    $("editProfileButton").addEventListener("click", () => $("profileDisplayName")?.focus());
-  }
+  } else if (section === "edit-profile") {
+    const name = currentProfile?.display_name || currentProfile?.username || "";
+    const username = currentProfile?.username || "";
+    view.innerHTML = sectionShell("PROFILE / EDIT","Edit Profile","Update how people see you on Chit Chat.",`
+      <button class="section-btn secondary" data-open-section="profile" style="margin-bottom:14px">← Back to Profile</button>
+      <div class="section-card">
+        <div class="profile-edit-preview"><div class="avatar profile-large">${escapeHtml(initials(name))}</div><div><strong>${escapeHtml(name)}</strong><small>@${escapeHtml(username)}</small></div></div>
+        <label class="section-field">Display name<input id="profileDisplayName" aria-label="Display name" value="${escapeHtml(name)}" maxlength="40" placeholder="Your display name"></label>
+        <div class="section-note">Your username stays the same. This only changes the name shown in chats.</div>
+        <button class="section-btn" id="saveProfileName" style="margin-top:15px">Save changes</button>
+      </div>`);
+
 }
 async function loadExplorePeople() {
   const target = $("explorePeople");
