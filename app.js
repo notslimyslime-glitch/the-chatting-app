@@ -590,6 +590,87 @@ function viewStory(story,peopleById={}) {
 }
 function closeStoryViewer() { $("storyViewer").hidden = true; }
 
+
+function applyAppearance(settings = {}) {
+  const root = document.documentElement;
+  const theme = settings.theme || localStorage.getItem("cc-theme") || "dark";
+  const accent = settings.accent || localStorage.getItem("cc-accent") || "#9ab4a8";
+  const density = settings.density || localStorage.getItem("cc-density") || "comfortable";
+  root.classList.toggle("theme-light", theme === "light");
+  root.style.setProperty("--accent", accent);
+  root.style.setProperty("--accent2", accent);
+  root.style.setProperty("--cc-accent", accent);
+  document.body.dataset.density = density;
+  localStorage.setItem("cc-theme", theme);
+  localStorage.setItem("cc-accent", accent);
+  localStorage.setItem("cc-density", density);
+}
+function switchSection(section) {
+  const root = $("appRoot");
+  const valid = ["chats","friends","stories","explore","profile","settings"];
+  if (!valid.includes(section)) return;
+  document.querySelectorAll("[data-section]").forEach(button => button.classList.toggle("active", button.dataset.section === section));
+  if (section === "chats") {
+    root.classList.remove("section-mode");
+    if (window.matchMedia("(max-width:760px)").matches) root.classList.remove("show-chat");
+    return;
+  }
+  root.classList.remove("show-chat");
+  root.classList.add("section-mode");
+  renderSection(section);
+}
+function sectionShell(kicker,title,description,content) {
+  return '<div class="section-heading"><div><div class="section-kicker">'+kicker+'</div><h1>'+title+'</h1><p>'+description+'</p></div></div>'+content;
+}
+function renderSection(section) {
+  const view = $("sectionView");
+  if (!view) return;
+  if (section === "settings") {
+    const theme = localStorage.getItem("cc-theme") || "dark";
+    const accent = localStorage.getItem("cc-accent") || "#9ab4a8";
+    const density = localStorage.getItem("cc-density") || "comfortable";
+    view.innerHTML = sectionShell("MAKE IT YOURS","Your space, your rules","Tune the whole Chit Chat experience.",`
+      <div class="section-card"><div class="section-kicker">Appearance</div>
+        <div class="setting-row"><div><strong>Color theme</strong><small>Choose the mood of the whole app</small></div><select id="prefTheme"><option value="dark" ${theme==="dark"?"selected":""}>Dark</option><option value="light" ${theme==="light"?"selected":""}>Light</option></select></div>
+        <div class="setting-row"><div><strong>Accent color</strong><small>Buttons, highlights and active states</small></div><input id="prefAccent" type="color" value="${accent}"></div>
+        <div class="setting-row"><div><strong>Layout density</strong><small>Choose how much fits on screen</small></div><select id="prefDensity"><option value="comfortable" ${density==="comfortable"?"selected":""}>Comfortable</option><option value="compact" ${density==="compact"?"selected":""}>Compact</option></select></div>
+      </div>
+      <div class="section-card"><div class="section-kicker">Chat appearance</div>
+        <div class="setting-row"><div><strong>Message bubble style</strong><small>Soft rounded or crisp corners</small></div><select id="prefBubbles"><option value="soft">Soft</option><option value="crisp">Crisp</option></select></div>
+        <div class="setting-row"><div><strong>Message text size</strong><small>Adjust chat readability</small></div><select id="prefTextSize"><option value="small">Small</option><option value="normal" selected>Normal</option><option value="large">Large</option></select></div>
+        <div class="setting-row"><div><strong>Reduce animations</strong><small>Keep motion subtle</small></div><input id="prefMotion" type="checkbox" style="width:22px;height:22px;accent-color:#9ab4a8"></div>
+      </div><button class="section-btn" id="saveAppearance">Save appearance</button><span id="appearanceStatus" style="margin-left:12px;color:#9ab4a8;font-size:12px"></span>`);
+  } else if (section === "friends") {
+    view.innerHTML = sectionShell("PEOPLE","Find your people","Search by username and jump straight into a conversation.",`
+      <div class="section-card"><label class="section-field">Search username<input id="friendSearch" placeholder="Type a username, e.g. alex"></label><button class="section-btn" id="friendSearchButton">Find people</button><div id="friendResults" style="margin-top:18px"></div></div>`);
+  } else if (section === "stories") {
+    const stories = activeStories || [];
+    const items = stories.map(story => '<div class="section-row"><div class="avatar">'+escapeHtml(initials(story.body||"Story"))+'</div><div class="section-row-copy"><strong>'+escapeHtml(story.body)+'</strong><small>Expires '+new Date(story.expires_at).toLocaleString()+'</small></div><button class="section-btn secondary" data-open-story="'+story.id+'">View</button></div>').join("");
+    view.innerHTML = sectionShell("24 HOURS","Stories","Little updates from people you know.",'<div class="section-card"><button class="section-btn" id="sectionAddStory">+ Add a story</button><div style="margin-top:16px">'+(items||'<p style="color:#89968f;font-size:13px">No active stories yet. Start the first one.</p>')+'</div></div>');
+  } else if (section === "explore") {
+    view.innerHTML = sectionShell("DISCOVER","Explore","Find people to chat with. Public posts can come next when a posts feed is added.",'<div class="section-card"><div class="section-kicker">People to discover</div><div id="explorePeople" class="people-grid">Loading people…</div></div>');
+    loadExplorePeople();
+  } else if (section === "profile") {
+    const name = currentProfile?.display_name || currentProfile?.username || "Your profile";
+    view.innerHTML = sectionShell("YOUR CORNER","Your profile","Your Chit Chat identity, all in one place.",'<div class="section-card"><div class="profile-cover"></div><div class="avatar profile-large">'+escapeHtml(initials(name))+'</div><h2 style="margin:14px 0 2px;font-size:20px">'+escapeHtml(name)+'</h2><p style="color:#91a097;font-size:12px;margin:0">@'+escapeHtml(currentProfile?.username||"")+'</p><div class="section-row" style="margin-top:22px"><div class="section-row-copy"><strong>Display name</strong><small>How your name appears in chats</small></div><input id="profileDisplayName" aria-label="Display name" value="'+escapeHtml(name)+'" maxlength="40" style="max-width:220px;min-height:42px;background:#0e1411;border:1px solid #34413a;border-radius:9px;padding:8px;color:#eaf0ec"></div><button class="section-btn" id="saveProfileName" style="margin-top:15px">Save profile</button></div>');
+  }
+}
+async function loadExplorePeople() {
+  const target = $("explorePeople");
+  if (!target || !currentUser) return;
+  const {data,error} = await supabase.from("profiles").select("id,username,display_name").neq("id",currentUser.id).order("username").limit(24);
+  if (error) { target.textContent = "Could not load people right now."; return; }
+  target.innerHTML = (data||[]).map(person => '<div class="person-tile"><div class="avatar">'+escapeHtml(initials(person.display_name||person.username))+'</div><div style="min-width:0;flex:1"><strong>'+escapeHtml(person.display_name||person.username)+'</strong><small>@'+escapeHtml(person.username)+'</small></div><button class="section-btn secondary" data-start-user="'+escapeHtml(person.username)+'">Chat</button></div>').join("") || '<p style="color:#89968f">No other profiles yet.</p>';
+}
+async function searchFriends() {
+  const term = $("friendSearch")?.value.trim().replace(/^@/,"").toLowerCase();
+  const target = $("friendResults");
+  if (!term || !target) return;
+  const {data,error} = await supabase.from("profiles").select("id,username,display_name").ilike("username","%"+term+"%").neq("id",currentUser.id).limit(12);
+  if (error) { target.textContent = error.message; return; }
+  target.innerHTML = (data||[]).map(person => '<div class="section-row"><div class="avatar">'+escapeHtml(initials(person.display_name||person.username))+'</div><div class="section-row-copy"><strong>'+escapeHtml(person.display_name||person.username)+'</strong><small>@'+escapeHtml(person.username)+'</small></div><button class="section-btn secondary" data-start-user="'+escapeHtml(person.username)+'">Message</button></div>').join("") || '<p style="color:#89968f;font-size:13px">No matching usernames found.</p>';
+}
+
 async function boot() {
   $("authGate").hidden = false;
   $("appRoot").classList.add("auth-locked");
@@ -626,6 +707,56 @@ async function boot() {
     setAuthMessage("");
   });
   $("newChatButton").addEventListener("click", () => startConversation().catch(e => notice(e.message || "Could not start chat.")));
+  document.querySelectorAll("[data-section]").forEach(button => button.addEventListener("click", () => switchSection(button.dataset.section)));
+  $("railSignOut")?.addEventListener("click", () => $("authSignOut").click());
+  $("sectionView").addEventListener("click", async event => {
+    const userButton = event.target.closest("[data-start-user]");
+    if (userButton) {
+      const username = userButton.dataset.startUser;
+      try {
+        const {data:person,error} = await supabase.from("profiles").select("id").eq("username",username).maybeSingle();
+        if (error) throw error;
+        if (!person) return notice("That profile is no longer available.");
+        const input = window.prompt("Start a conversation with @"+username+"? Type YES to continue.");
+        if (input?.trim().toLowerCase() !== "yes") return;
+        const originalPrompt = window.prompt;
+        window.prompt = () => username;
+        try { await startConversation(); } finally { window.prompt = originalPrompt; }
+        switchSection("chats");
+      } catch (error) { notice(error.message || "Could not start chat."); }
+      return;
+    }
+    if (event.target.id === "friendSearchButton") searchFriends();
+    if (event.target.id === "sectionAddStory") createStory();
+    if (event.target.id === "saveAppearance") {
+      applyAppearance({theme:$("prefTheme").value,accent:$("prefAccent").value,density:$("prefDensity").value});
+      document.body.dataset.bubbles = $("prefBubbles").value;
+      document.body.dataset.textSize = $("prefTextSize").value;
+      document.body.dataset.reduceMotion = $("prefMotion").checked ? "true" : "false";
+      localStorage.setItem("cc-bubbles",document.body.dataset.bubbles);
+      localStorage.setItem("cc-text-size",document.body.dataset.textSize);
+      localStorage.setItem("cc-reduce-motion",document.body.dataset.reduceMotion);
+      $("appearanceStatus").textContent = "Saved ✓";
+    }
+    if (event.target.id === "saveProfileName") {
+      const display_name = $("profileDisplayName").value.trim().slice(0,40);
+      if (!display_name) return notice("Enter a display name first.");
+      const {error} = await supabase.from("profiles").update({display_name}).eq("id",currentUser.id);
+      if (error) return notice(error.message);
+      currentProfile.display_name = display_name;
+      renderProfile(); renderSection("profile"); notice("Profile updated.");
+    }
+    const storyButton = event.target.closest("[data-open-story]");
+    if (storyButton) {
+      const story = activeStories.find(item=>item.id===storyButton.dataset.openStory);
+      if (story) viewStory(story);
+    }
+  });
+  $("sectionView").addEventListener("keydown",event=>{if(event.key==="Enter" && event.target.id==="friendSearch")searchFriends();});
+  applyAppearance();
+  document.body.dataset.bubbles = localStorage.getItem("cc-bubbles") || "soft";
+  document.body.dataset.textSize = localStorage.getItem("cc-text-size") || "normal";
+  document.body.dataset.reduceMotion = localStorage.getItem("cc-reduce-motion") || "false";
   $("cancelReplyButton").addEventListener("click",clearReplyTarget);
   $("searchMessagesButton").addEventListener("click",async () => {
     if (!activeConversation) return notice("Open a chat first.");
@@ -699,6 +830,7 @@ async function startApp() {
     hideAuth();
     await loadConversations();
     await loadStories();
+    applyAppearance();
   } catch (e) {
     showAuth();
     setAuthMessage("Account connected, but profile setup failed: " + (e.message || "unknown error"), true);
