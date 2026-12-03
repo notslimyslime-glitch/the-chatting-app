@@ -148,6 +148,9 @@ async function renderMessage(message) {
   const name = sender?.display_name || sender?.username || (mine ? "You" : "Member");
   const box = document.createElement("div");
   box.className = "msg" + (mine ? " mine" : "");
+  box.dataset.messageId = message.id;
+  box.dataset.createdAt = message.created_at;
+  box.dataset.senderId = message.sender_id;
   const avatar = document.createElement("div");
   avatar.className = "avatar" + (mine ? "" : " purple");
   avatar.textContent = initials(name);
@@ -223,6 +226,20 @@ function showTyping(username) {
   clearTimeout(typingClearTimer);
   typingClearTimer = setTimeout(() => el.remove(), 2200);
 }
+function refreshReadTicks(id) {
+  const row = conversations.find(x => x.conversation_id === id);
+  const others = (row?.members || []).filter(member => member.user_id !== currentUser.id);
+  document.querySelectorAll(".msg.mine").forEach(node => {
+    const allRead = others.length > 0 && others.every(member =>
+      member.last_read_at && new Date(member.last_read_at) >= new Date(node.dataset.createdAt)
+    );
+    const stamp = node.querySelector(".stamp");
+    if (stamp) {
+      const time = new Date(node.dataset.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+      stamp.textContent = time + (allRead ? " ✓✓" : " ✓");
+    }
+  });
+}
 function subscribeToMessages(id) {
   if (messageChannel) supabase.removeChannel(messageChannel);
   messageChannel = supabase.channel("conversation-live-" + id, {config:{presence:{key:currentUser.id}}})
@@ -237,6 +254,13 @@ function subscribeToMessages(id) {
     })
     .on("broadcast", {event:"typing"}, ({payload}) => {
       if (payload?.user_id !== currentUser.id && activeConversation === id) showTyping(payload?.username || "Someone");
+    })
+    .on("postgres_changes", {event:"UPDATE",schema:"public",table:"conversation_members",filter:"conversation_id=eq." + id}, async () => {
+      const {data,error} = await supabase.from("conversation_members").select("conversation_id,user_id,last_read_at").eq("conversation_id",id);
+      if (error) return console.warn("Could not refresh read receipts:",error.message);
+      const row = conversations.find(x => x.conversation_id === id);
+      if (row) row.members = data || [];
+      refreshReadTicks(id);
     })
     .on("postgres_changes", {event:"INSERT",schema:"public",table:"messages",filter:"conversation_id=eq." + id}, async payload => {
       const msg = payload.new;
