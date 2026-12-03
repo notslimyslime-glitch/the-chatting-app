@@ -14,6 +14,10 @@ let profilesById = {};
 let picker = null;
 let typingClearTimer = null;
 let typingStopTimer = null;
+let messagesById = {};
+let reactionsByMessage = {};
+let replyTarget = null;
+let activeStories = [];
 
 function notice(message) {
   const el = $("toast");
@@ -108,6 +112,7 @@ function renderConversationList() {
     const el = document.createElement("div");
     el.className = "chatrow" + (row.conversation_id === activeConversation ? " selected" : "");
     el.dataset.name = name.toLowerCase();
+    el.dataset.conversationId = row.conversation_id;
     el.innerHTML = '<div class="avatar purple">' + escapeHtml(initials(name)) + '</div>' +
       '<div class="chatmeta"><strong>' + escapeHtml(name) + '</strong><span>' +
       escapeHtml(row.conversations.type === "group" ? "Group conversation" : (p ? "@" + p.username : "Start chatting")) +
@@ -142,6 +147,72 @@ async function openConversation(id) {
   subscribeToMessages(id);
   if (window.matchMedia("(max-width:760px)").matches) $("messages").scrollTop = $("messages").scrollHeight;
 }
+function showReplyTarget(message) {
+  replyTarget = message;
+  const sender = profilesById[message.sender_id]?.display_name || profilesById[message.sender_id]?.username || "Message";
+  $("replyPreviewText").textContent = sender + ": " + (message.body || "Attachment").slice(0,110);
+  $("replyPreview").hidden = false;
+  $("messageInput").focus();
+}
+function clearReplyTarget() {
+  replyTarget = null;
+  $("replyPreview").hidden = true;
+  $("replyPreviewText").textContent = "";
+}
+async function refreshReactions(messageId) {
+  const {data,error} = await supabase.from("message_reactions").select("message_id,user_id,emoji").eq("message_id",messageId);
+  if (error) return console.warn("Reaction refresh failed:",error.message);
+  reactionsByMessage[messageId] = data || [];
+  const node = document.querySelector('[data-message-id="' + messageId + '"]');
+  if (node) renderReactionList(node,messageId);
+}
+function renderReactionList(node,messageId) {
+  let list = node.querySelector(".reaction-list");
+  if (!list) {
+    list = document.createElement("div");
+    list.className = "reaction-list";
+    node.querySelector(".bubble")?.appendChild(list);
+  }
+  list.innerHTML = "";
+  const grouped = new Map();
+  for (const row of reactionsByMessage[messageId] || []) {
+    const item = grouped.get(row.emoji) || {count:0,mine:false};
+    item.count++;
+    if (row.user_id === currentUser.id) item.mine = true;
+    grouped.set(row.emoji,item);
+  }
+  for (const [emoji,item] of grouped) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "reaction-chip" + (item.mine ? " mine" : "");
+    button.textContent = emoji + " " + item.count;
+    button.addEventListener("click",() => toggleReaction(messageId,emoji));
+    list.appendChild(button);
+  }
+  if (!grouped.size) list.remove();
+}
+async function toggleReaction(messageId,emoji) {
+  const existing = (reactionsByMessage[messageId] || []).find(row => row.user_id === currentUser.id && row.emoji === emoji);
+  const result = existing
+    ? await supabase.from("message_reactions").delete().eq("message_id",messageId).eq("user_id",currentUser.id).eq("emoji",emoji)
+    : await supabase.from("message_reactions").insert({message_id:messageId,user_id:currentUser.id,emoji});
+  if (result.error) return notice(result.error.message || "Reaction failed.");
+  await refreshReactions(messageId);
+}
+async function editMessage(message) {
+  const next = prompt("Edit your message:",message.body || "");
+  if (next === null || next.trim() === message.body) return;
+  if (!next.trim()) return notice("A message can't be empty.");
+  const {error} = await supabase.from("messages").update({body:next.trim(),edited_at:new Date().toISOString()}).eq("id",message.id).eq("sender_id",currentUser.id);
+  if (error) return notice(error.message || "Couldn't edit message.");
+  await loadMessages(activeConversation);
+}
+async function deleteMessage(message) {
+  if (!confirm("Delete this message for everyone?")) return;
+  const {error} = await supabase.from("messages").delete().eq("id",message.id).eq("sender_id",currentUser.id);
+  if (error) return notice(error.message || "Couldn't delete message.");
+  await loadMessages(activeConversation);
+}
 async function renderMessage(message) {
   const mine = message.sender_id === currentUser.id;
   const sender = profilesById[message.sender_id] || (mine ? currentProfile : null);
@@ -156,6 +227,17 @@ async function renderMessage(message) {
   avatar.textContent = initials(name);
   const bubble = document.createElement("div");
   bubble.className = "bubble";
+  const replied = message.reply_to_message_id ? messagesById[message.reply_to_message_id] : null;
+  if (replied) {
+    const quote = document.createElement("div");
+    quote.className = "reply-quote";
+    const who = document.createElement("strong");
+    who.textContent = profilesById[replied.sender_id]?.display_name || profilesById[replied.sender_id]?.username || "Message";
+    const preview = document.createElement("span");
+    preview.textContent = (replied.body || "Attachment").slice(0,100);
+    quote.append(who,preview);
+    bubble.appendChild(quote);
+  }
   if (message.message_type === "sticker") {
     const sticker = document.createElement("div");
     sticker.className = "sticker";
@@ -187,9 +269,40 @@ async function renderMessage(message) {
   const allRead = mine && otherMembers.length > 0 && otherMembers.every(member =>
     member.last_read_at && new Date(member.last_read_at) >= new Date(message.created_at)
   );
-  stamp.textContent = new Date(message.created_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) + (mine ? (allRead ? " ✓✓" : " ✓") : "");
+  stamp.textContent = new Date(message.created_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) + (mine ? (allRead ? " ✓✓" : " ✓") : "") + (message.edited_at ? " · edited" : "");
   bubble.appendChild(stamp);
-  box.append(avatar, bubble);
+  const tools = document.createElement("div");
+  tools.className = "message-tools";
+  const replyBtn = document.createElement("button");
+  replyBtn.type = "button";
+  replyBtn.textContent = "Reply";
+  replyBtn.addEventListener("click",() => showReplyTarget(message));
+  tools.appendChild(replyBtn);
+  for (const emoji of ["👍","❤️","😂","🔥"]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = emoji;
+    button.setAttribute("aria-label","React " + emoji);
+    button.addEventListener("click",() => toggleReaction(message.id,emoji));
+    tools.appendChild(button);
+  }
+  if (mine && message.message_type === "text") {
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click",() => editMessage(message));
+    tools.appendChild(editBtn);
+  }
+  if (mine) {
+    const deleteBtn = document.createElement("button");
+    deleteBtn.type = "button";
+    deleteBtn.textContent = "Delete";
+    deleteBtn.addEventListener("click",() => deleteMessage(message));
+    tools.appendChild(deleteBtn);
+  }
+  bubble.appendChild(tools);
+  box.append(avatar,bubble);
+  renderReactionList(box,message.id);
   return box;
 }
 async function loadMessages(id) {
@@ -197,6 +310,14 @@ async function loadMessages(id) {
     .eq("conversation_id", id).order("created_at", { ascending: true }).limit(150);
   if (error) throw error;
   const box = $("messages");
+  messagesById = Object.fromEntries((data || []).map(message => [message.id,message]));
+  reactionsByMessage = {};
+  const messageIds = (data || []).map(message => message.id);
+  if (messageIds.length) {
+    const {data:reactionRows,error:reactionError} = await supabase.from("message_reactions").select("message_id,user_id,emoji").in("message_id",messageIds);
+    if (reactionError) console.warn("Could not load reactions:",reactionError.message);
+    for (const reaction of reactionRows || []) (reactionsByMessage[reaction.message_id] ||= []).push(reaction);
+  }
   box.innerHTML = '<div class="day">YOUR CONVERSATION</div>';
   for (const message of data || []) {
     const node = await renderMessage(message);
@@ -262,6 +383,10 @@ function subscribeToMessages(id) {
       if (row) row.members = data || [];
       refreshReadTicks(id);
     })
+    .on("postgres_changes", {event:"*",schema:"public",table:"message_reactions"}, async payload => {
+      const changedId = payload.new?.message_id || payload.old?.message_id;
+      if (changedId && messagesById[changedId] && activeConversation===id) await refreshReactions(changedId);
+    })
     .on("postgres_changes", {event:"INSERT",schema:"public",table:"messages",filter:"conversation_id=eq." + id}, async payload => {
       const msg = payload.new;
       if (msg.sender_id !== currentUser.id) {
@@ -269,6 +394,7 @@ function subscribeToMessages(id) {
         if (data) profilesById[data.id] = data;
       }
       if (activeConversation === id) {
+        messagesById[msg.id] = msg;
         await markConversationRead(id);
         const box = $("messages");
         if (!box.querySelector('[data-message-id="' + msg.id + '"]')) {
@@ -289,9 +415,11 @@ async function sendMessage(body, type = "text", attachmentUrl = null) {
   if (!activeConversation || (!body.trim() && !attachmentUrl)) return;
   const { error } = await supabase.from("messages").insert({
     conversation_id: activeConversation, sender_id: currentUser.id,
-    body: body.trim(), message_type: type, attachment_url: attachmentUrl
+    body: body.trim(), message_type: type, attachment_url: attachmentUrl,
+    reply_to_message_id: replyTarget?.id || null
   });
   if (error) throw error;
+  clearReplyTarget();
 }
 async function uploadMedia(file, kind) {
   if (!activeConversation) return notice("Open a conversation first.");
@@ -404,6 +532,63 @@ function openPicker(kind) {
   $("composerwrap").appendChild(tray);
   picker = tray;
 }
+
+async function loadStories() {
+  const rail = $("storyRail");
+  if (!rail || !currentUser) return;
+  const {data,error} = await supabase.from("stories").select("id,user_id,body,background,created_at,expires_at").gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(60);
+  if (error) { rail.querySelector(".story-loading")?.remove(); console.warn("Stories unavailable:",error.message); return; }
+  activeStories = data || [];
+  const ids = [...new Set(activeStories.map(story=>story.user_id))];
+  const {data:people} = ids.length ? await supabase.from("profiles").select("id,username,display_name").in("id",ids) : {data:[]};
+  const byId = Object.fromEntries((people||[]).map(person=>[person.id,person]));
+  rail.innerHTML = "";
+  const add = document.createElement("button");
+  add.className = "story-add"; add.type = "button";
+  add.innerHTML = '<span class="story-ring add-ring">+</span><small>Your story</small>';
+  add.addEventListener("click",createStory);
+  rail.appendChild(add);
+  const grouped = new Map();
+  for (const story of activeStories) if (!grouped.has(story.user_id)) grouped.set(story.user_id,story);
+  for (const [userId,story] of grouped) {
+    const person = byId[userId] || {};
+    const name = person.display_name || person.username || "Member";
+    const button = document.createElement("button");
+    button.className = "story-item"; button.type = "button";
+    const ring = document.createElement("span"); ring.className = "story-ring"; ring.textContent = initials(name);
+    const label = document.createElement("small"); label.textContent = userId===currentUser.id ? "You" : name.split(" ")[0];
+    button.append(ring,label);
+    button.addEventListener("click",()=>viewStory(story,byId));
+    rail.appendChild(button);
+  }
+}
+async function createStory() {
+  const body = prompt("Share a short update (up to 240 characters):");
+  if (!body?.trim()) return;
+  const backgrounds = ["sage","moss","clay","ocean","plum"];
+  const background = backgrounds[Math.floor(Math.random()*backgrounds.length)];
+  const {error} = await supabase.from("stories").insert({user_id:currentUser.id,body:body.trim().slice(0,240),background});
+  if (error) return notice(error.message || "Couldn't post story.");
+  await loadStories();
+  notice("Your story is live for 24 hours.");
+}
+function viewStory(story,peopleById={}) {
+  const person = peopleById[story.user_id] || {};
+  $("storyViewerUser").textContent = (person.display_name || person.username || "Member") + " · " + new Date(story.created_at).toLocaleString([], {hour:"2-digit",minute:"2-digit",month:"short",day:"numeric"});
+  $("storyViewerBody").textContent = story.body;
+  $("storyViewer").querySelector(".story-viewer-card").dataset.bg = story.background || "sage";
+  const actions = $("storyViewerActions");
+  actions.innerHTML = "";
+  const expires = document.createElement("span"); expires.textContent = "Disappears after 24 hours"; actions.appendChild(expires);
+  if (story.user_id===currentUser.id) {
+    const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "Delete story";
+    remove.addEventListener("click",async()=>{const result=await supabase.from("stories").delete().eq("id",story.id);if(result.error)return notice(result.error.message);closeStoryViewer();await loadStories();notice("Story deleted.");});
+    actions.appendChild(remove);
+  }
+  $("storyViewer").hidden = false;
+}
+function closeStoryViewer() { $("storyViewer").hidden = true; }
+
 async function boot() {
   $("authGate").hidden = false;
   $("appRoot").classList.add("auth-locked");
@@ -440,6 +625,30 @@ async function boot() {
     setAuthMessage("");
   });
   $("newChatButton").addEventListener("click", () => startConversation().catch(e => notice(e.message || "Could not start chat.")));
+  $("cancelReplyButton").addEventListener("click",clearReplyTarget);
+  $("searchMessagesButton").addEventListener("click",async () => {
+    if (!activeConversation) return notice("Open a chat first.");
+    const term = prompt("Search messages in this conversation:");
+    if (!term?.trim()) return;
+    const {data,error} = await supabase.from("messages").select("id,body").eq("conversation_id",activeConversation).ilike("body","%"+term.trim()+"%").order("created_at",{ascending:false}).limit(1);
+    if (error) return notice(error.message || "Search failed.");
+    if (!data?.length) return notice("No matching messages.");
+    const target = document.querySelector('[data-message-id="' + data[0].id + '"]');
+    if (target) { target.scrollIntoView({behavior:"smooth",block:"center"}); target.classList.add("search-hit"); setTimeout(()=>target.classList.remove("search-hit"),1600); }
+    else notice("Match found in older messages. Load more history to view it.");
+  });
+  $("chatFilters").addEventListener("click",event => {
+    const button = event.target.closest("[data-filter]");
+    if (!button) return;
+    $("chatFilters").querySelectorAll("button").forEach(item=>item.classList.toggle("active",item===button));
+    document.querySelectorAll(".chatrow").forEach(el => {
+      const row = conversations.find(item=>item.conversation_id===el.dataset.conversationId);
+      el.style.display = button.dataset.filter==="groups" && row?.conversations.type!=="group" ? "none" : "flex";
+    });
+  });
+  $("addStoryButton").addEventListener("click",createStory);
+  $("storyClose").addEventListener("click",closeStoryViewer);
+  $("storyViewer").addEventListener("click",event=>{if(event.target.id==="storyViewer")closeStoryViewer();});
   $("mobileBackButton")?.addEventListener("click", () => $("appRoot").classList.remove("show-chat"));
   $("messageInput").addEventListener("input", () => {
     if (!messageChannel) return;
@@ -488,6 +697,7 @@ async function startApp() {
     renderProfile();
     hideAuth();
     await loadConversations();
+    await loadStories();
   } catch (e) {
     showAuth();
     setAuthMessage("Account connected, but profile setup failed: " + (e.message || "unknown error"), true);
