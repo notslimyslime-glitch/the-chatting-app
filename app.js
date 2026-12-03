@@ -602,6 +602,7 @@ function renderSection(section) {
         <div class="profile-info-card" style="margin:14px 18px"><label class="section-field">Display name<input id="profileDisplayName" aria-label="Display name" value="${escapeHtml(name)}" maxlength="40"></label><button class="section-btn" id="saveProfileName" style="margin-top:12px">Save display name</button></div>
       </div>`;
     $("editProfileButton").addEventListener("click", () => $("profileDisplayName")?.focus());
+  }
 }
 async function loadExplorePeople() {
   const target = $("explorePeople");
