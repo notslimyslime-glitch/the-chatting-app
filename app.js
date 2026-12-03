@@ -697,7 +697,7 @@ async function loadFriendships() {
     const id = row.user_a===currentUser.id ? row.user_b : row.user_a;
     const person = friendshipProfiles[id] || {};
     const name = person.display_name || person.username || "Member";
-    return '<div class="section-row"><div class="avatar">'+escapeHtml(initials(name))+'</div><div class="section-row-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username||"")+'</small></div><button class="section-btn secondary" data-friend-action="'+action+'" data-friendship-id="'+row.id+'" data-user-id="'+id+'" '+(person.username?'':'disabled')+'>'+label+'</button></div>';
+    return '<div class="section-row"><div class="avatar">'+escapeHtml(initials(name))+'</div><div class="section-row-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username||"")+'</small></div><button class="section-btn secondary" data-friend-action="'+action+'" data-friendship-id="'+row.id+'" data-user-id="'+id+'" '+(person.username?'':'disabled')+'>'+label+'</button>'+(action==="message" ? '<button class="section-btn secondary" data-friend-action="remove" data-friendship-id="'+row.id+'" data-user-id="'+id+'">Remove</button>' : '')+'</div>';
   };
   target.innerHTML =
     '<h3>Incoming · '+incoming.length+'</h3>'+(incoming.map(row=>rowHtml(row,"accept","Accept")).join("")||'<p class="section-note">No new requests.</p>')+
