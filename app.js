@@ -314,10 +314,10 @@ async function boot() {
   $("authForm").addEventListener("submit", async event => {
     event.preventDefault();
     const mode = $("authMode").value;
-    const email = $("authEmail").value.trim();
+    const username = $("authUsername").value.trim().toLowerCase();
     const password = $("authPassword").value;
-    const username = $("authUsername").value.trim().toLowerCase().replace(/[^a-z0-9_]/g,"");
-    if (mode === "signup" && username.length < 3) return setAuthMessage("Username needs at least 3 letters or numbers.", true);
+    if (!/^[a-z0-9_]{3,24}$/.test(username)) return setAuthMessage("Use 3–24 characters: lowercase letters, numbers, or underscores.", true);
+    const email = username + "@users.chitchat.invalid";
     $("authSubmit").disabled = true;
     setAuthMessage(mode === "signup" ? "Creating your account..." : "Signing you in...");
     try {
@@ -325,7 +325,7 @@ async function boot() {
         const {data,error} = await supabase.auth.signUp({email,password,options:{data:{username,display_name:username}}});
         if (error) throw error;
         if (!data.session) {
-          setAuthMessage("Check your email to confirm your account, then come back and sign in.");
+          setAuthMessage("Account created, but instant sign-in is disabled. The project owner must turn off email confirmations in Supabase Auth settings.");
           return;
         }
       } else {
