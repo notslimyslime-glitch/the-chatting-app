@@ -611,7 +611,7 @@ function renderSection(section) {
         <div class="section-note">Your username stays the same. This only changes the name shown in chats.</div>
         <button class="section-btn" id="saveProfileName" style="margin-top:15px">Save changes</button>
       </div>`);
-
+  }
 }
 async function loadExplorePeople() {
   const target = $("explorePeople");
