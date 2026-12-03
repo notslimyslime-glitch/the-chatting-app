@@ -179,7 +179,12 @@ async function renderMessage(message) {
   }
   const stamp = document.createElement("span");
   stamp.className = "stamp";
-  stamp.textContent = new Date(message.created_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) + (mine ? " ✓" : "");
+  const row = conversations.find(x => x.conversation_id === activeConversation);
+  const otherMembers = (row?.members || []).filter(member => member.user_id !== currentUser.id);
+  const allRead = mine && otherMembers.length > 0 && otherMembers.every(member =>
+    member.last_read_at && new Date(member.last_read_at) >= new Date(message.created_at)
+  );
+  stamp.textContent = new Date(message.created_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) + (mine ? (allRead ? " ✓✓" : " ✓") : "");
   bubble.appendChild(stamp);
   box.append(avatar, bubble);
   return box;
@@ -190,7 +195,11 @@ async function loadMessages(id) {
   if (error) throw error;
   const box = $("messages");
   box.innerHTML = '<div class="day">YOUR CONVERSATION</div>';
-  for (const message of data || []) box.appendChild(await renderMessage(message));
+  for (const message of data || []) {
+    const node = await renderMessage(message);
+    node.dataset.messageId = message.id;
+    box.appendChild(node);
+  }
   box.scrollTop = box.scrollHeight;
 }
 async function markConversationRead(id) {
