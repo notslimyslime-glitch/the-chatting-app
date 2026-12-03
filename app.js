@@ -575,8 +575,33 @@ function renderSection(section) {
     loadExplorePeople();
   } else if (section === "profile") {
     const name = currentProfile?.display_name || currentProfile?.username || "Your profile";
-    view.innerHTML = sectionShell("YOUR CORNER","Your profile","Your Chit Chat identity, all in one place.",'<div class="section-card"><div class="profile-cover"></div><div class="avatar profile-large">'+escapeHtml(initials(name))+'</div><h2 style="margin:14px 0 2px;font-size:20px">'+escapeHtml(name)+'</h2><p style="color:#91a097;font-size:12px;margin:0">@'+escapeHtml(currentProfile?.username||"")+'</p><div class="section-row" style="margin-top:22px"><div class="section-row-copy"><strong>Display name</strong><small>How your name appears in chats</small></div><input id="profileDisplayName" aria-label="Display name" value="'+escapeHtml(name)+'" maxlength="40" style="max-width:220px;min-height:42px;background:#0e1411;border:1px solid #34413a;border-radius:9px;padding:8px;color:#eaf0ec"></div><button class="section-btn" id="saveProfileName" style="margin-top:15px">Save profile</button></div>');
-  }
+    const username = currentProfile?.username || "";
+    view.innerHTML = `
+      <div class="profile-page">
+        <div class="profile-banner"><button class="profile-banner-close" type="button" data-open-section="chats" aria-label="Back to chats">×</button></div>
+        <div class="profile-identity">
+          <div class="profile-hero-avatar">${escapeHtml(initials(name))}</div>
+          <h1>${escapeHtml(name)}</h1><div class="profile-handle">@${escapeHtml(username)}</div>
+          <button class="section-btn profile-edit" type="button" id="editProfileButton">✎ Edit Profile</button>
+        </div>
+        <div class="profile-tabs" role="tablist" aria-label="Profile sections">
+          <button class="active" type="button" data-profile-tab="main">Main</button>
+          <button type="button" data-profile-tab="activity">Activity</button>
+          <button type="button" data-profile-tab="connections">Connections</button>
+        </div>
+        <div class="profile-panel" data-profile-panel="main">
+          <div class="profile-info-card"><h3>Profile</h3><div class="profile-info-line"><span>Username</span><strong>@${escapeHtml(username)}</strong></div><div class="profile-info-line"><span>Status</span><strong>On Chit Chat</strong></div></div>
+          <div class="profile-shortcuts">
+            <button class="profile-shortcut" type="button" data-open-section="friends"><svg class="ico"><use href="#i-users"/></svg> Friends</button>
+            <button class="profile-shortcut" type="button" data-open-section="settings"><svg class="ico"><use href="#i-settings"/></svg> Settings</button>
+          </div>
+          <div class="profile-info-card" style="margin-top:13px"><h3>About</h3><p>Your Chit Chat profile. Keep your conversations close and your space yours.</p></div>
+        </div>
+        <div class="profile-panel" data-profile-panel="activity" hidden><div class="profile-info-card"><h3>Activity</h3><p>Your recent chat activity will show up here.</p></div></div>
+        <div class="profile-panel" data-profile-panel="connections" hidden><div class="profile-info-card"><h3>Connections</h3><p>Manage friend requests and your people in the Friends section.</p><button class="section-btn secondary" type="button" data-open-section="friends" style="margin-top:14px">Open Friends</button></div></div>
+        <div class="profile-info-card" style="margin:14px 18px"><label class="section-field">Display name<input id="profileDisplayName" aria-label="Display name" value="${escapeHtml(name)}" maxlength="40"></label><button class="section-btn" id="saveProfileName" style="margin-top:12px">Save display name</button></div>
+      </div>`;
+    $("editProfileButton").addEventListener("click", () => $("profileDisplayName")?.focus());
 }
 async function loadExplorePeople() {
   const target = $("explorePeople");
@@ -705,6 +730,15 @@ async function boot() {
   document.querySelectorAll("[data-section]").forEach(button => button.addEventListener("click", () => switchSection(button.dataset.section)));
   $("railSignOut")?.addEventListener("click", () => $("authSignOut").click());
   $("sectionView").addEventListener("click", async event => {
+    const openSectionButton = event.target.closest("[data-open-section]");
+    if (openSectionButton) { switchSection(openSectionButton.dataset.openSection); return; }
+    const profileTab = event.target.closest("[data-profile-tab]");
+    if (profileTab) {
+      const tab = profileTab.dataset.profileTab;
+      document.querySelectorAll("[data-profile-tab]").forEach(button => button.classList.toggle("active", button === profileTab));
+      document.querySelectorAll("[data-profile-panel]").forEach(panel => panel.hidden = panel.dataset.profilePanel !== tab);
+      return;
+    }
     const userButton = event.target.closest("[data-start-user]");
     if (userButton) {
       const username = userButton.dataset.startUser;
