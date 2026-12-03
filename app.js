@@ -594,7 +594,8 @@ function closeStoryViewer() { $("storyViewer").hidden = true; }
 function applyAppearance(settings = {}) {
   const root = document.documentElement;
   const theme = settings.theme || localStorage.getItem("cc-theme") || "dark";
-  const accent = settings.accent || localStorage.getItem("cc-accent") || "#9ab4a8";
+  const savedAccent = localStorage.getItem("cc-accent");
+  const accent = settings.accent || (!savedAccent || ["#9ab4a8","#8fa99f","#d5e4dc"].includes(savedAccent.toLowerCase()) ? "#d1d1d4" : savedAccent);
   const density = settings.density || localStorage.getItem("cc-density") || "comfortable";
   root.classList.toggle("theme-light", theme === "light");
   root.style.setProperty("--accent", accent);
@@ -627,7 +628,8 @@ function renderSection(section) {
   if (!view) return;
   if (section === "settings") {
     const theme = localStorage.getItem("cc-theme") || "dark";
-    const accent = localStorage.getItem("cc-accent") || "#9ab4a8";
+    const savedAccent = localStorage.getItem("cc-accent");
+    const accent = !savedAccent || ["#9ab4a8","#8fa99f","#d5e4dc"].includes(savedAccent.toLowerCase()) ? "#d1d1d4" : savedAccent;
     const density = localStorage.getItem("cc-density") || "comfortable";
     view.innerHTML = sectionShell("MAKE IT YOURS","Your space, your rules","Tune the whole Chit Chat experience.",`
       <div class="section-card"><div class="section-kicker">Appearance</div>
