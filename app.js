@@ -794,7 +794,6 @@ async function boot() {
     try { await sendMessage(value); }
     catch (err) { input.value = value; notice(err.message || "Message could not be sent."); }
   });
-  $("emojiButton").addEventListener("click", () => openPicker("emoji"));
   $("stickerButton").addEventListener("click", () => openPicker("sticker"));
   $("search").addEventListener("input", e => {
     const term = e.target.value.toLowerCase();
