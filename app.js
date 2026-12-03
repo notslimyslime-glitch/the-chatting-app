@@ -342,9 +342,9 @@ async function startConversation() {
   }
   const person = found[0];
   const clean = person.username;
-  const { data: mine, error: mineError } = await supabase.from("conversation_members").select("conversation_id").eq("user_id", currentUser.id);
-  if (mineError) throw mineError;
-  const mineIds = (mine || []).map(x => x.conversation_id);
+  const mineIds = conversations
+    .filter(row => row.conversations.type === "direct")
+    .map(row => row.conversation_id);
   if (mineIds.length) {
     const { data: theirs, error: theirError } = await supabase.from("conversation_members")
       .select("conversation_id").eq("user_id", person.id).in("conversation_id", mineIds);
