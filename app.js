@@ -442,8 +442,8 @@ async function uploadMedia(file, kind) {
     throw e;
   }
 }
-async function startConversation() {
-  const entry = prompt("Enter username(s), separated by commas, to start a chat or group:");
+async function startConversation(prefilledUsername = null) {
+  const entry = prefilledUsername || prompt("Enter username(s), separated by commas, to start a chat or group:");
   if (!entry) return;
   const usernames = [...new Set(entry.split(",").map(x => x.trim().replace(/^@/, "").toLowerCase()).filter(Boolean))];
   if (!usernames.length) return;
@@ -717,11 +717,7 @@ async function boot() {
         const {data:person,error} = await supabase.from("profiles").select("id").eq("username",username).maybeSingle();
         if (error) throw error;
         if (!person) return notice("That profile is no longer available.");
-        const input = window.prompt("Start a conversation with @"+username+"? Type YES to continue.");
-        if (input?.trim().toLowerCase() !== "yes") return;
-        const originalPrompt = window.prompt;
-        window.prompt = () => username;
-        try { await startConversation(); } finally { window.prompt = originalPrompt; }
+        await startConversation(username);
         switchSection("chats");
       } catch (error) { notice(error.message || "Could not start chat."); }
       return;
