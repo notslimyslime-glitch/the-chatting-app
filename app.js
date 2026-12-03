@@ -339,7 +339,6 @@ async function boot() {
   $("authModeToggle").addEventListener("click", () => {
     const signup = $("authMode").value !== "signup";
     $("authMode").value = signup ? "signup" : "login";
-    $("authUsernameWrap").hidden = !signup;
     $("authSubmit").textContent = signup ? "Create account" : "Sign in";
     $("authModeToggle").textContent = signup ? "Already have an account? Sign in" : "New here? Create an account";
     setAuthMessage("");
