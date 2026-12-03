@@ -138,6 +138,7 @@ body{height:100dvh;overflow:hidden}
 }
 
 /* Chit Chat multi-screen refresh */
+body[data-density="compact"] .chatrow{padding-top:7px;padding-bottom:7px}body[data-density="compact"] .messages{gap:10px}body[data-bubbles="crisp"] .bubble{border-radius:5px!important}body[data-text-size="small"] .bubble{font-size:11px}body[data-text-size="large"] .bubble{font-size:15px}body[data-reduce-motion="true"] *,body[data-reduce-motion="true"] *:before,body[data-reduce-motion="true"] *:after{animation:none!important;transition:none!important}
 .railbtn{position:relative}
 .railbtn[aria-label]:after{content:attr(title);position:absolute;left:54px;top:50%;transform:translateY(-50%);background:#202925;border:1px solid #35433c;color:#e3eee7;padding:6px 9px;border-radius:8px;font-size:11px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s;z-index:30}
 .railbtn:hover:after{opacity:1}
