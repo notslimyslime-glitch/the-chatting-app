@@ -577,7 +577,7 @@ function applyAppearance(settings = {}) {
 }
 function switchSection(section) {
   const root = $("appRoot");
-  const valid = ["chats","friends","stories","explore","profile","settings","edit-profile"];
+  const valid = ["chats","search-people","friends","stories","explore","profile","settings","edit-profile"];
   if (!valid.includes(section)) return;
   document.querySelectorAll("[data-section]").forEach(button => button.classList.toggle("active", button.dataset.section === section || (["friends","settings","edit-profile"].includes(section) && button.dataset.section === "profile")));
   if (section === "chats") {
