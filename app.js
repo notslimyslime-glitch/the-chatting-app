@@ -767,6 +767,7 @@ async function performFriendAction(button) {
   }
   await loadFriendships();
   if ($("friendSearch")?.value.trim()) await searchFriends();
+  if ($("publicProfileView") && userId) await showPublicProfile(userId);
 }
 
 async function boot() {
