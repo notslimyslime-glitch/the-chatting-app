@@ -611,18 +611,16 @@ function renderSection(section) {
         <div class="setting-row"><div><strong>Message text size</strong><small>Adjust chat readability</small></div><select id="prefTextSize"><option value="small" ${localStorage.getItem("cc-text-size")==="small"?"selected":""}>Small</option><option value="normal" ${(!localStorage.getItem("cc-text-size")||localStorage.getItem("cc-text-size")==="normal")?"selected":""}>Normal</option><option value="large" ${localStorage.getItem("cc-text-size")==="large"?"selected":""}>Large</option></select></div>
         <div class="setting-row"><div><strong>Reduce animations</strong><small>Keep motion subtle</small></div><input id="prefMotion" type="checkbox" ${localStorage.getItem("cc-reduce-motion")==="true"?"checked":""} style="width:22px;height:22px;accent-color:#9ab4a8"></div>
       </div><button class="section-btn" id="saveAppearance">Save appearance</button><span id="appearanceStatus" style="margin-left:12px;color:#9ab4a8;font-size:12px"></span>`);
+  } else if (section === "search-people") {
+    view.innerHTML = sectionShell("DISCOVER PEOPLE","Search","Find someone by username, view their profile and connect.",`
+      <div class="section-card">
+        <label class="section-field">Username<input id="peopleSearchInput" placeholder="Search by username" autocomplete="off"></label>
+        <button class="section-btn" id="peopleSearchButton" style="margin-top:12px">Search people</button>
+        <div id="peopleSearchResults" style="margin-top:16px"></div>
+      </div><div id="publicProfileView"></div>`);
   } else if (section === "friends") {
-    view.innerHTML = sectionShell("PROFILE / FRIENDS","Your people","Send requests, accept people, and manage your connections.",`<button class="section-btn secondary" data-open-section="profile" style="margin-bottom:14px">← Back to Profile</button>
-      <div class="section-card"><label class="section-field">Find someone<input id="friendSearch" placeholder="Search username"></label><button class="section-btn" id="friendSearchButton">Search people</button><div id="friendResults" style="margin-top:18px"></div></div>
-      <div class="section-card"><div class="section-kicker">Friend requests and connections</div><div id="friendLists">Loading your people…</div></div>`);
+    view.innerHTML = sectionShell("PROFILE / FRIENDS","Friends","People you have connected with.",`<button class="section-btn secondary" data-open-section="profile" style="margin-bottom:14px">← Back to Profile</button><div class="section-card"><div id="friendLists">Loading friends…</div></div>`);
     loadFriendships();
-  } else if (section === "stories") {
-    const stories = activeStories || [];
-    const items = stories.map(story => '<div class="section-row"><div class="avatar">'+escapeHtml(initials(story.body||"Story"))+'</div><div class="section-row-copy"><strong>'+escapeHtml(story.body)+'</strong><small>Expires '+new Date(story.expires_at).toLocaleString()+'</small></div><button class="section-btn secondary" data-open-story="'+story.id+'">View</button></div>').join("");
-    view.innerHTML = sectionShell("24 HOURS","Stories","Little updates from people you know.",'<div class="section-card"><button class="section-btn" id="sectionAddStory">+ Add a story</button><div style="margin-top:16px">'+(items||'<p style="color:#89968f;font-size:13px">No active stories yet. Start the first one.</p>')+'</div></div>');
-  } else if (section === "explore") {
-    view.innerHTML = sectionShell("DISCOVER","Explore","Find people to chat with. Public posts can come next when a posts feed is added.",'<div class="section-card"><div class="section-kicker">People to discover</div><div id="explorePeople" class="people-grid">Loading people…</div></div>');
-    loadExplorePeople();
   } else if (section === "profile") {
     const name = currentProfile?.display_name || currentProfile?.username || "Your profile";
     const username = currentProfile?.username || "";
@@ -663,13 +661,6 @@ function renderSection(section) {
       </div>`);
   }
 }
-async function loadExplorePeople() {
-  const target = $("explorePeople");
-  if (!target || !currentUser) return;
-  const {data,error} = await supabase.from("profiles").select("id,username,display_name").neq("id",currentUser.id).order("username").limit(24);
-  if (error) { target.textContent = "Could not load people right now."; return; }
-  target.innerHTML = (data||[]).map(person => '<div class="person-tile"><div class="avatar">'+escapeHtml(initials(person.display_name||person.username))+'</div><div style="min-width:0;flex:1"><strong>'+escapeHtml(person.display_name||person.username)+'</strong><small>@'+escapeHtml(person.username)+'</small></div><button class="section-btn secondary" data-start-user="'+escapeHtml(person.username)+'">Chat</button></div>').join("") || '<p style="color:#89968f">No other profiles yet.</p>';
-}
 let friendships = [];
 let friendshipProfiles = {};
 
@@ -703,10 +694,37 @@ async function loadFriendships() {
     const name = person.display_name || person.username || "Member";
     return '<div class="section-row"><div class="avatar">'+escapeHtml(initials(name))+'</div><div class="section-row-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username||"")+'</small></div><button class="section-btn secondary" data-friend-action="'+action+'" data-friendship-id="'+row.id+'" data-user-id="'+id+'" '+(person.username?'':'disabled')+'>'+label+'</button>'+(action==="message" ? '<button class="section-btn secondary" data-friend-action="remove" data-friendship-id="'+row.id+'" data-user-id="'+id+'">Remove</button>' : '')+'</div>';
   };
-  target.innerHTML =
-    '<h3>Incoming · '+incoming.length+'</h3>'+(incoming.map(row=>rowHtml(row,"accept","Accept")).join("")||'<p class="section-note">No new requests.</p>')+
-    '<h3>Sent · '+outgoing.length+'</h3>'+(outgoing.map(row=>rowHtml(row,"cancel","Cancel")).join("")||'<p class="section-note">No pending requests sent.</p>')+
-    '<h3>Friends · '+accepted.length+'</h3>'+(accepted.map(row=>rowHtml(row,"message","Message")).join("")||'<p class="section-note">Your friend list is empty for now.</p>');
+  target.innerHTML = '<h3>Friends · '+accepted.length+'</h3>'+(accepted.map(row=>rowHtml(row,"message","Message")).join("")||'<p class="section-note">Your friend list is empty for now.</p>');
+}
+async function searchPeople() {
+  const term = $("peopleSearchInput")?.value.trim().replace(/^@/,"").toLowerCase();
+  const target = $("peopleSearchResults");
+  if (!target) return;
+  if (!term) { target.textContent = "Enter a username to search."; return; }
+  const {data,error} = await supabase.from("profiles").select("id,username,display_name,avatar_url").ilike("username","%"+term+"%").neq("id",currentUser.id).limit(20);
+  if (error) { target.textContent = error.message; return; }
+  target.innerHTML = (data||[]).map(person => {
+    const name = person.display_name || person.username;
+    const photo = person.avatar_url ? '<img src="'+escapeHtml(person.avatar_url)+'" alt="">' : escapeHtml(initials(name));
+    return '<div class="search-profile-card"><div class="search-profile-avatar">'+photo+'</div><div class="search-profile-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username)+'</small></div><button class="section-btn secondary" data-view-profile="'+person.id+'">View</button></div>';
+  }).join("") || '<p class="section-note">No matching people found.</p>';
+  $("publicProfileView").innerHTML = "";
+}
+async function showPublicProfile(userId) {
+  const target = $("publicProfileView");
+  if (!target) return;
+  const {data:person,error} = await supabase.from("profiles").select("id,username,display_name,avatar_url").eq("id",userId).maybeSingle();
+  if (error || !person) { target.textContent = "Profile not found."; return; }
+  const pair = pairFor(person.id);
+  const {data:relation,error:relationError} = await supabase.from("friendships").select("*").eq("user_a",pair[0]).eq("user_b",pair[1]).maybeSingle();
+  if (relationError) { target.textContent = relationError.message; return; }
+  const name = person.display_name || person.username;
+  let action = "send", label = "Add friend";
+  if (relation?.status === "accepted") { action = "message"; label = "Message"; }
+  else if (relation?.requested_by === currentUser.id) { action = "cancel"; label = "Request sent"; }
+  else if (relation?.status === "pending") { action = "accept"; label = "Accept request"; }
+  const photo = person.avatar_url ? '<img src="'+escapeHtml(person.avatar_url)+'" alt="">' : escapeHtml(initials(name));
+  target.innerHTML = '<div class="section-card" style="margin-top:14px"><div class="search-profile-card" style="margin:0;border:0;padding:0;background:transparent"><div class="search-profile-avatar" style="width:76px;height:76px">'+photo+'</div><div class="search-profile-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username)+'</small></div></div><div class="search-profile-actions"><button class="section-btn" data-friend-action="'+action+'" data-user-id="'+person.id+'" '+(relation?.id?'data-friendship-id="'+relation.id+'"':'')+'>'+label+'</button></div></div>';
 }
 async function searchFriends() {
   const term = $("friendSearch")?.value.trim().replace(/^@/,"").toLowerCase();
@@ -786,9 +804,9 @@ async function boot() {
     $("authModeToggle").textContent = signup ? "Already have an account? Sign in" : "New here? Create an account";
     setAuthMessage("");
   });
-  $("newChatButton").addEventListener("click", () => startConversation().catch(e => notice(e.message || "Could not start chat.")));
+
   document.querySelectorAll("[data-section]").forEach(button => button.addEventListener("click", () => switchSection(button.dataset.section)));
-  $("railSignOut")?.addEventListener("click", () => $("authSignOut").click());
+
   $("sectionView").addEventListener("click", async event => {
     const openSectionButton = event.target.closest("[data-open-section]");
     if (openSectionButton) { switchSection(openSectionButton.dataset.openSection); return; }
@@ -817,6 +835,9 @@ async function boot() {
       catch (error) { notice(error.message || "Friend action failed."); }
       return;
     }
+    if (event.target.id === "peopleSearchButton") searchPeople();
+    const viewProfileButton = event.target.closest("[data-view-profile]");
+    if (viewProfileButton) { await showPublicProfile(viewProfileButton.dataset.viewProfile); return; }
     if (event.target.id === "friendSearchButton") searchFriends();
     if (event.target.id === "sectionAddStory") createStory();
     if (event.target.id === "saveAppearance") {
@@ -843,7 +864,7 @@ async function boot() {
       if (story) viewStory(story);
     }
   });
-  $("sectionView").addEventListener("keydown",event=>{if(event.key==="Enter" && event.target.id==="friendSearch")searchFriends();});
+  $("sectionView").addEventListener("keydown",event=>{if(event.key==="Enter" && event.target.id==="peopleSearchInput")searchPeople(); if(event.key==="Enter" && event.target.id==="friendSearch")searchFriends();});
   applyAppearance();
   document.body.dataset.bubbles = localStorage.getItem("cc-bubbles") || "soft";
   document.body.dataset.textSize = localStorage.getItem("cc-text-size") || "normal";
@@ -892,7 +913,7 @@ async function boot() {
     const term = e.target.value.toLowerCase();
     document.querySelectorAll(".chatrow").forEach(row => row.style.display = row.dataset.name.includes(term) ? "flex" : "none");
   });
-  $("authSignOut").addEventListener("click", async () => { await supabase.auth.signOut(); location.reload(); });
+
   $("photo").addEventListener("change", async e => {
     const file = e.target.files?.[0];
     if (file) {
