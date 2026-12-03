@@ -151,7 +151,8 @@ async function openConversation(id) {
 function showReplyTarget(message) {
   replyTarget = message;
   const sender = profilesById[message.sender_id]?.display_name || profilesById[message.sender_id]?.username || "Message";
-  const preview = (message.body || "Attachment").replace(/\s+/g," ").slice(0,54);\n  $("replyPreviewText").textContent = sender + ": " + preview + " …";
+  const preview = (message.body || "Attachment").replace(/\s+/g," ").slice(0,54);
+  $("replyPreviewText").textContent = sender + ": " + preview + " …";
   $("replyPreview").hidden = false;
   $("messageInput").focus();
 }
@@ -239,6 +240,7 @@ async function loadMessages(id) {
   box.innerHTML = '<div class="day">YOUR CONVERSATION</div>';
   for (const message of data || []) {
     const node = await renderMessage(message);
+    if (!node) continue;
     node.dataset.messageId = message.id;
     box.appendChild(node);
   }
