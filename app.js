@@ -281,13 +281,34 @@ async function uploadMedia(file, kind) {
   }
 }
 async function startConversation() {
-  const username = prompt("Enter the exact username of the person you want to message:");
-  if (!username) return;
-  const clean = username.trim().replace(/^@/, "").toLowerCase();
-  if (clean === currentProfile.username) return notice("That's your own username 🙂");
-  const { data: person, error } = await supabase.from("profiles").select("id,username,display_name").eq("username", clean).maybeSingle();
+  const entry = prompt("Enter username(s), separated by commas, to start a chat or group:");
+  if (!entry) return;
+  const usernames = [...new Set(entry.split(",").map(x => x.trim().replace(/^@/, "").toLowerCase()).filter(Boolean))];
+  if (!usernames.length) return;
+  if (usernames.includes(currentProfile.username)) return notice("You can't add yourself to a chat.");
+  const { data: people, error } = await supabase.from("profiles").select("id,username,display_name").in("username", usernames);
   if (error) throw error;
-  if (!person) return notice("No user found with that username.");
+  const found = people || [];
+  const missing = usernames.filter(name => !found.some(person => person.username === name));
+  if (missing.length) return notice("User not found: @" + missing.join(", @"));
+  if (found.length > 1) {
+    const title = prompt("Give your group a name:", "New group");
+    if (!title?.trim()) return;
+    const { data: group, error: groupError } = await supabase.from("conversations")
+      .insert({type:"group",title:title.trim().slice(0,60),created_by:currentUser.id}).select().single();
+    if (groupError) throw groupError;
+    const { error: memberError } = await supabase.from("conversation_members").insert([
+      {conversation_id:group.id,user_id:currentUser.id},
+      ...found.map(person => ({conversation_id:group.id,user_id:person.id}))
+    ]);
+    if (memberError) throw memberError;
+    await loadConversations();
+    await openConversation(group.id);
+    notice("Group created!");
+    return;
+  }
+  const person = found[0];
+  const clean = person.username;
   const { data: mine, error: mineError } = await supabase.from("conversation_members").select("conversation_id").eq("user_id", currentUser.id);
   if (mineError) throw mineError;
   const mineIds = (mine || []).map(x => x.conversation_id);
