@@ -836,9 +836,29 @@ async function boot() {
       catch (error) { notice(error.message || "Friend action failed."); }
       return;
     }
-    if (event.target.id === "peopleSearchButton") searchPeople();
+    const peopleSearchButton = event.target.closest("#peopleSearchButton");
+    if (peopleSearchButton) {
+      peopleSearchButton.disabled = true;
+      peopleSearchButton.textContent = "Searching…";
+      try { await searchPeople(); }
+      catch (error) {
+        const results = $("peopleSearchResults");
+        if (results) results.textContent = "Search failed: " + (error?.message || "Please try again.");
+      } finally {
+        peopleSearchButton.disabled = false;
+        peopleSearchButton.textContent = "Search people";
+      }
+      return;
+    }
     const viewProfileButton = event.target.closest("[data-view-profile]");
-    if (viewProfileButton) { await showPublicProfile(viewProfileButton.dataset.viewProfile); return; }
+    if (viewProfileButton) {
+      try { await showPublicProfile(viewProfileButton.dataset.viewProfile); }
+      catch (error) {
+        const profile = $("publicProfileView");
+        if (profile) profile.textContent = "Could not open profile: " + (error?.message || "Please try again.");
+      }
+      return;
+    }
     if (event.target.id === "friendSearchButton") searchFriends();
     if (event.target.id === "sectionAddStory") createStory();
     if (event.target.id === "saveAppearance") {
@@ -865,7 +885,13 @@ async function boot() {
       if (story) viewStory(story);
     }
   });
-  $("sectionView").addEventListener("keydown",event=>{if(event.key==="Enter" && event.target.id==="peopleSearchInput")searchPeople(); if(event.key==="Enter" && event.target.id==="friendSearch")searchFriends();});
+  $("sectionView").addEventListener("keydown",event=>{
+    if(event.key==="Enter" && event.target.id==="peopleSearchInput") {
+      event.preventDefault();
+      $("peopleSearchButton")?.click();
+    }
+    if(event.key==="Enter" && event.target.id==="friendSearch")searchFriends();
+  });
   applyAppearance();
   document.body.dataset.bubbles = localStorage.getItem("cc-bubbles") || "soft";
   document.body.dataset.textSize = localStorage.getItem("cc-text-size") || "normal";
