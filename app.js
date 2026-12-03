@@ -100,7 +100,7 @@ async function loadConversations() {
   }
   renderConversationList();
   if (activeConversation && !ids.includes(activeConversation)) activeConversation = null;
-  if (!activeConversation && conversations.length) await openConversation(conversations[0].conversation_id);
+  if (!activeConversation && conversations.length && !window.matchMedia("(max-width:760px)").matches) await openConversation(conversations[0].conversation_id);
   if (!conversations.length) renderEmptyState();
 }
 function renderConversationList() {
@@ -109,7 +109,8 @@ function renderConversationList() {
   for (const row of conversations) {
     const p = row.otherProfile;
     const name = row.label;
-    const el = document.createElement("div");
+    const el = document.createElement("button");
+    el.type = "button";
     el.className = "chatrow" + (row.conversation_id === activeConversation ? " selected" : "");
     el.dataset.name = name.toLowerCase();
     el.dataset.conversationId = row.conversation_id;
