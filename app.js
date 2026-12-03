@@ -717,8 +717,8 @@ async function boot() {
         const {data:person,error} = await supabase.from("profiles").select("id").eq("username",username).maybeSingle();
         if (error) throw error;
         if (!person) return notice("That profile is no longer available.");
-        await startConversation(username);
         switchSection("chats");
+        await startConversation(username);
       } catch (error) { notice(error.message || "Could not start chat."); }
       return;
     }
