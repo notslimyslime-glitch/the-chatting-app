@@ -620,7 +620,7 @@ function renderSection(section) {
     renderFriendNotifications();
     markFriendNotificationsSeen();
   } else if (section === "friends") {
-    view.innerHTML = sectionShell("PROFILE / FRIENDS","Friends","People you have connected with.",`<div class="section-card"><div id="friendLists">Loading friends…</div></div>`);
+    view.innerHTML = sectionShell("PROFILE / FRIENDS","Friends","People you have connected with.",`<div id="friendLists">Loading friends…</div>`);
     loadFriendships();
   } else if (section === "profile") {
     const name = currentProfile?.display_name || currentProfile?.username || "Your profile";
@@ -758,13 +758,13 @@ async function loadFriendships() {
   friendshipProfiles = Object.fromEntries((people||[]).map(person=>[person.id,person]));
   if (target) {
     const accepted = friendships.filter(row=>row.status==="accepted");
-    const rowHtml = (row,action,label) => {
+    const rowHtml = row => {
       const id = row.user_a===currentUser.id ? row.user_b : row.user_a;
       const person = friendshipProfiles[id] || {};
       const name = person.display_name || person.username || "Member";
-      return '<div class="section-row"><div class="avatar">'+escapeHtml(initials(name))+'</div><div class="section-row-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username||"")+'</small></div><button class="section-btn secondary" data-friend-action="'+action+'" data-friendship-id="'+row.id+'" data-user-id="'+id+'" '+(person.username?'':'disabled')+'>'+label+'</button>'+(action==="message" ? '<button class="section-btn secondary" data-friend-action="remove" data-friendship-id="'+row.id+'" data-user-id="'+id+'">Remove</button>' : '')+'</div>';
+      return '<div class="friend-name-row"><span class="friend-name">'+escapeHtml(name)+'</span><button class="section-btn secondary" data-friend-action="remove" data-friendship-id="'+row.id+'" data-user-id="'+id+'">Remove</button></div>';
     };
-    target.innerHTML = '<h3>Friends · '+accepted.length+'</h3>'+(accepted.map(row=>rowHtml(row,"message","Message")).join("")||'<p class="section-note">Your friend list is empty for now.</p>');
+    target.innerHTML = '<div class="friend-list-heading">Friends · '+accepted.length+'</div>'+(accepted.map(row=>rowHtml(row)).join("")||'<p class="section-note">Your friend list is empty for now.</p>');
   }
   renderFriendNotifications();
 }
