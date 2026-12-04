@@ -569,6 +569,28 @@ body{height:100dvh;overflow:hidden}
 /* Search has no back button, so its title must use the full header width */
 .search-section-top{display:flex!important;align-items:center;justify-content:flex-start!important;grid-template-columns:none!important;padding:0 18px!important}
 .search-section-top strong{display:block;flex:1;min-width:0;white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important;text-align:left;font-size:16px}
+/* Public user profiles */
+.public-profile-view{padding-bottom:28px}
+.public-profile-banner{height:190px;background:#202126 center/cover no-repeat;border-radius:0 0 16px 16px}
+.public-profile-identity{padding:0 20px;position:relative}
+.public-profile-avatar{width:104px;height:104px;border:5px solid #09090b;border-radius:50%;overflow:hidden;background:#24242a;display:grid;place-items:center;font-size:30px;font-weight:700;margin-top:-52px;position:relative}
+.public-profile-avatar img{width:100%;height:100%;object-fit:cover}
+.public-profile-identity h1{font-size:23px;margin:12px 0 2px;overflow-wrap:anywhere}
+.public-profile-handle{font-size:13px;color:var(--muted)}
+.public-profile-bio{font-size:14px;line-height:1.45;white-space:pre-wrap;margin:14px 0 8px}
+.mutual-friends-link{border:0;background:transparent;color:#bfc0c7;padding:8px 0;font:inherit;font-size:13px;font-weight:600}
+.public-profile-actions{display:flex;gap:10px;padding:18px 20px}
+.public-profile-primary{flex:1;min-width:0;border:0;border-radius:11px;padding:14px 16px;background:#dedee1;color:#111114;font:inherit;font-size:14px;font-weight:700}
+.public-profile-remove{width:48px;flex:0 0 48px;border:1px solid #36363d;border-radius:11px;background:#202024;color:#f4f4f5;font-size:26px}
+.search-profile-open,.friend-person-open{display:flex;align-items:center;gap:12px;min-width:0;flex:1;text-align:left;border:0;background:transparent;color:inherit;padding:0}
+.search-profile-open .search-profile-copy,.friend-person-open .friend-person-copy{min-width:0}
+.search-profile-open .search-profile-copy strong,.friend-person-open .friend-person-copy strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.friend-person-open .friend-person-avatar{flex:0 0 46px;width:46px;height:46px}
+.friend-person-open .friend-person-avatar img{width:100%;height:100%;object-fit:cover}
+.friend-person-open .friend-person-copy small{display:block}
+.mutual-friends-view{padding:4px 16px 24px}
+.mutual-person-open{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:transparent;border:0;color:inherit;padding:8px 0}
+.mutual-person-open .friend-person-avatar{flex:0 0 48px;width:48px;height:48px}
 /* Shared compact header for every secondary tab */
 .compact-shell-content{padding:16px}
 .compact-shell-content>.section-card{margin-top:0}
