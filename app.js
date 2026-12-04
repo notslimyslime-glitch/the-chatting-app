@@ -728,7 +728,6 @@ async function renderSection(section) {
           <label class="edit-channel-banner" style="${bannerStyle}" title="Change banner photo">
             <input id="profileBannerFile" type="file" accept="image/*">
           </label>
-          <button class="edit-channel-close" type="button" data-open-section="profile" aria-label="Close edit profile">×</button>
           <label class="edit-channel-avatar-wrap" title="Change profile photo" aria-label="Change profile photo">
             <span class="edit-channel-avatar">${avatar}</span>
             <input id="profileAvatarFile" type="file" accept="image/*">
