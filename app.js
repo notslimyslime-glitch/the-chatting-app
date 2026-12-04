@@ -688,7 +688,7 @@ async function renderSection(section) {
     loadFriendships();
   } else if (section === "profile") {
     const name = currentProfile?.display_name || currentProfile?.username || "Your profile";
-    const username = currentProfile?.username || "";
+
     view.innerHTML = `
       <div class="profile-page">
         <div class="profile-banner" style="background-color:${escapeHtml(currentProfile?.banner_color || "#24242a")};${currentProfile?.banner_url ? `background-image:url("${escapeHtml(currentProfile.banner_url)}")` : ""}"><button class="profile-banner-close" type="button" data-open-section="chats" aria-label="Back to chats">×</button></div>
@@ -737,9 +737,6 @@ async function renderSection(section) {
         <div class="edit-channel-fields">
           <div class="edit-channel-row">
             <label for="profileDisplayName"><strong>Name</strong><input id="profileDisplayName" value="${escapeHtml(name)}" maxlength="40" placeholder="Your display name"></label>
-          </div>
-          <div class="edit-channel-row">
-            <div class="edit-channel-readonly"><strong>Handle</strong><span>@${escapeHtml(username)}</span></div>
           </div>
           <div class="edit-channel-row edit-channel-bio">
             <label for="profileBio"><strong>Bio</strong><textarea id="profileBio" maxlength="160" placeholder="A little about you">${escapeHtml(currentProfile?.bio||"")}</textarea></label>
