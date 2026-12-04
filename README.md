@@ -10,9 +10,13 @@ A responsive chat website with a dark, calm interface. The app uses Supabase for
 - Persistent text messages and realtime incoming-message updates
 - Emoji picker and a small built-in sticker tray
 - Private image/video uploads (25 MB limit; JPEG, PNG, WebP, GIF, MP4 and WebM)
+- Paged message history (50 messages at a time, with a "Load earlier messages" button) and message search that pages back to older matches
+- Forwarded media is copied into the target chat; deleting a message also removes its media file
 - Row Level Security policies for profiles, conversations, memberships, messages, reactions, sticker packs, stickers, and chat media
 
-This is an early implementation. Group chat management, password recovery UI, read receipts, typing indicators, moderation/block/report tools, and richer sticker-pack management are not implemented yet. Test with accounts you control before inviting other people.
+This is an early implementation. Read receipts, typing indicators, reactions, text stories and friend requests are implemented in the code.
+
+Not implemented yet: adding or removing group members, leaving or renaming groups, profile picture upload, password recovery UI, moderation/block/report tools, richer sticker-pack management, and syncing "Delete for me" across devices (it is stored per browser). Test with accounts you control before inviting other people.
 
 ## Supabase setup
 

@@ -89,13 +89,17 @@ async function loadConversations() {
     ? await supabase.from("conversation_members").select("conversation_id,user_id,last_read_at").in("conversation_id", ids)
     : { data: [], error: null };
   if (membersError) throw membersError;
-  const { data: recentMessages, error: recentError } = ids.length
-    ? await supabase.from("messages").select("id,conversation_id,sender_id,body,message_type,created_at").in("conversation_id", ids).order("created_at", { ascending: false }).limit(500)
-    : { data: [], error: null };
-  if (recentError) throw recentError;
+  // One query per conversation so every chat gets its own latest message,
+  // however old it is (a shared 500-row window missed quiet chats).
+  const latestResults = await Promise.all(ids.map(id =>
+    supabase.from("messages").select("id,conversation_id,sender_id,body,message_type,created_at")
+      .eq("conversation_id", id).order("created_at", { ascending: false }).limit(1)
+  ));
   const latestByConversation = new Map();
-  for (const message of recentMessages || []) {
-    if (!latestByConversation.has(message.conversation_id)) latestByConversation.set(message.conversation_id, message);
+  for (const result of latestResults) {
+    if (result.error) throw result.error;
+    const message = result.data?.[0];
+    if (message) latestByConversation.set(message.conversation_id, message);
   }
   const otherIds = [...new Set((memberships || []).map(x => x.user_id).filter(id => id !== currentUser.id))];
   profilesById = {};
@@ -245,50 +249,142 @@ async function toggleReaction(messageId,emoji) {
   if (result.error) return notice(result.error.message || "Reaction failed.");
   await refreshReactions(messageId);
 }
+function removeMessageNode(id) {
+  delete messagesById[id];
+  document.querySelector('[data-message-id="' + id + '"]')?.remove();
+}
 async function editMessage(message) {
-  const next = prompt("Edit your message:",message.body || "");
+  const next = prompt("Edit your message:", message.body || "");
   if (next === null || next.trim() === message.body) return;
   if (!next.trim()) return notice("A message can't be empty.");
-  const {error} = await supabase.from("messages").update({body:next.trim(),edited_at:new Date().toISOString()}).eq("id",message.id).eq("sender_id",currentUser.id);
+  const edited_at = new Date().toISOString();
+  const { data, error } = await supabase.from("messages")
+    .update({ body: next.trim(), edited_at }).eq("id", message.id).eq("sender_id", currentUser.id).select("id");
   if (error) return notice(error.message || "Couldn't edit message.");
-  await loadMessages(activeConversation);
+  if (!data?.length) return notice("Couldn't edit this message.");
+  const updated = { ...message, body: next.trim(), edited_at };
+  messagesById[message.id] = updated;
+  const old = document.querySelector('[data-message-id="' + message.id + '"]');
+  const fresh = await renderMessage(updated);
+  if (old && fresh) { fresh.dataset.messageId = message.id; old.replaceWith(fresh); }
 }
 async function deleteMessage(message) {
   if (!confirm("Delete this message for everyone?")) return;
-  const {error} = await supabase.from("messages").delete().eq("id",message.id).eq("sender_id",currentUser.id);
+  const { data, error } = await supabase.from("messages").delete()
+    .eq("id", message.id).eq("sender_id", currentUser.id).select("id");
   if (error) return notice(error.message || "Couldn't delete message.");
-  await loadMessages(activeConversation);
+  if (!data?.length) return notice("Couldn't delete this message.");
+  if (message.attachment_url) {
+    const { error: storageError } = await supabase.storage.from("chat-uploads").remove([message.attachment_url]);
+    if (storageError) console.warn("Message deleted, but its media file could not be removed:", storageError.message);
+  }
+  removeMessageNode(message.id);
 }
 function hiddenMessageIds(){try{return new Set(JSON.parse(localStorage.getItem("chitchat:hidden:"+currentUser.id+":"+activeConversation)||"[]"));}catch{return new Set();}}
 function hideMessageForMe(m){const ids=hiddenMessageIds();ids.add(m.id);localStorage.setItem("chitchat:hidden:"+currentUser.id+":"+activeConversation,JSON.stringify([...ids]));document.querySelector('[data-message-id="'+m.id+'"]')?.remove();closeMessageMenu();}
 async function copyMessage(m){try{await navigator.clipboard.writeText(m.body||"Attachment");notice("Message copied");}catch{notice("Clipboard unavailable");}}
-async function forwardMessage(m){if(m.attachment_url)return notice("Forwarding media files is coming next. Text and stickers can be forwarded.");const choices=conversations.filter(x=>x.conversation_id!==activeConversation);if(!choices.length)return notice("Start another chat first.");const n=Number(prompt("Forward to which chat?\\n"+choices.map((x,i)=>(i+1)+". "+x.label).join("\\n")));if(!Number.isInteger(n)||n<1||n>choices.length)return;const {error}=await supabase.from("messages").insert({conversation_id:choices[n-1].conversation_id,sender_id:currentUser.id,body:m.body||"",message_type:m.message_type||"text",attachment_url:m.attachment_url||null,reply_to_message_id:null});if(error)return notice(error.message);notice("Forwarded");}
+async function copyMediaToConversation(path, targetConversationId) {
+  const { data: blob, error: downloadError } = await supabase.storage.from("chat-uploads").download(path);
+  if (downloadError) throw downloadError;
+  const newPath = targetConversationId + "/" + currentUser.id + "/" + crypto.randomUUID();
+  const { error: uploadError } = await supabase.storage.from("chat-uploads")
+    .upload(newPath, blob, { contentType: blob.type, upsert: false });
+  if (uploadError) throw uploadError;
+  return newPath;
+}
+async function forwardMessage(m) {
+  const choices = conversations.filter(x => x.conversation_id !== activeConversation);
+  if (!choices.length) return notice("Start another chat first.");
+  const n = Number(prompt("Forward to which chat?\n" + choices.map((x, i) => (i + 1) + ". " + x.label).join("\n")));
+  if (!Number.isInteger(n) || n < 1 || n > choices.length) return;
+  const target = choices[n - 1].conversation_id;
+  let attachmentUrl = null;
+  try {
+    // Media gets its own copy in the target chat, so the original stays private to its members.
+    if (m.attachment_url) attachmentUrl = await copyMediaToConversation(m.attachment_url, target);
+    const { error } = await supabase.from("messages").insert({
+      conversation_id: target, sender_id: currentUser.id, body: m.body || "",
+      message_type: m.message_type || "text", attachment_url: attachmentUrl, reply_to_message_id: null
+    });
+    if (error) throw error;
+  } catch (error) {
+    if (attachmentUrl) await supabase.storage.from("chat-uploads").remove([attachmentUrl]);
+    return notice(error.message || "Couldn't forward message.");
+  }
+  notice("Forwarded");
+}
 function closeMessageMenu(){document.querySelector(".message-context-menu")?.remove();}
 function openMessageMenu(m,anchor){closeMessageMenu();const menu=document.createElement("div");menu.className="message-context-menu";const actions=[...["👍","❤️","😂","🔥","😮","🙏"].map(e=>({label:e,run:()=>toggleReaction(m.id,e)})),{label:"Reply",run:()=>showReplyTarget(m)},{label:"Copy",run:()=>copyMessage(m)},{label:"Forward",run:()=>forwardMessage(m)}];if(m.sender_id===currentUser.id&&m.message_type==="text")actions.push({label:"Edit",run:()=>editMessage(m)});actions.push({label:"Delete for me",run:()=>hideMessageForMe(m)});if(m.sender_id===currentUser.id)actions.push({label:"Delete for everyone",run:()=>deleteMessage(m)});actions.forEach(x=>{const btn=document.createElement("button");btn.type="button";btn.textContent=x.label;btn.onclick=async()=>{closeMessageMenu();await x.run();};menu.appendChild(btn);});document.body.appendChild(menu);const r=anchor.getBoundingClientRect();menu.style.left=Math.max(12,Math.min(r.left,innerWidth-242))+"px";menu.style.top=Math.max(12,Math.min(r.top-12,innerHeight-menu.offsetHeight-12))+"px";setTimeout(()=>document.addEventListener("pointerdown",function dismiss(e){if(!menu.contains(e.target)){closeMessageMenu();document.removeEventListener("pointerdown",dismiss);}} ,{once:true}),0);}
 function installMessageGestures(box,m){let timer=null,x=0,y=0,held=false;box.oncontextmenu=e=>{e.preventDefault();openMessageMenu(m,box);};box.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse")return;x=e.clientX;y=e.clientY;held=false;timer=setTimeout(()=>{held=true;openMessageMenu(m,box);},480);});box.addEventListener("pointermove",e=>{if(timer&&(Math.abs(e.clientX-x)>12||Math.abs(e.clientY-y)>18)){clearTimeout(timer);timer=null;}});box.addEventListener("pointerup",e=>{if(timer){clearTimeout(timer);timer=null;}if(held){e.preventDefault();return;}if(e.clientX-x>64&&Math.abs(e.clientY-y)<48)showReplyTarget(m);});box.addEventListener("pointercancel",()=>{clearTimeout(timer);timer=null;});}
 function jumpToMessage(id){const node=document.querySelector('[data-message-id="'+id+'"]');if(!node)return notice("Original message isn't loaded.");node.scrollIntoView({behavior:"smooth",block:"center"});node.classList.remove("message-highlight");void node.offsetWidth;node.classList.add("message-highlight");setTimeout(()=>node.classList.remove("message-highlight"),1500);}
 async function renderMessage(message){if(hiddenMessageIds().has(message.id))return null;const mine=message.sender_id===currentUser.id,sender=profilesById[message.sender_id]||(mine?currentProfile:null),name=sender?.display_name||sender?.username||(mine?"You":"Member"),box=document.createElement("div");box.className="msg"+(mine?" mine":"");box.dataset.messageId=message.id;box.dataset.createdAt=message.created_at;box.dataset.senderId=message.sender_id;const avatar=document.createElement("div");avatar.className="avatar"+(mine?"":" purple");avatar.textContent=initials(name);const bubble=document.createElement("div");bubble.className="bubble";if(message.reply_to_message_id){const original=messagesById[message.reply_to_message_id],q=document.createElement("button");q.type="button";q.className="reply-quote";q.textContent=original?((profilesById[original.sender_id]?.display_name||profilesById[original.sender_id]?.username||"Message")+": "+(original.body||"Attachment").replace(/\\s+/g," ").slice(0,48)+" …"):"Original message …";q.onclick=()=>jumpToMessage(message.reply_to_message_id);bubble.appendChild(q);}if(message.message_type==="sticker"){const st=document.createElement("div");st.className="sticker";st.textContent=message.body;bubble.appendChild(st);}else if(["image","video"].includes(message.message_type)&&message.attachment_url){const {data,error}=await supabase.storage.from("chat-uploads").createSignedUrl(message.attachment_url,3600);if(!error&&data?.signedUrl){const media=document.createElement(message.message_type==="image"?"img":"video");media.src=data.signedUrl;media.alt="Shared media";if(message.message_type==="video")media.controls=true;bubble.appendChild(media);}else bubble.append("Attachment unavailable");if(message.body){const cap=document.createElement("div");cap.textContent=message.body;bubble.appendChild(cap);}}else bubble.append(document.createTextNode(message.body||""));const stamp=document.createElement("span");stamp.className="stamp";const row=conversations.find(x=>x.conversation_id===activeConversation),others=(row?.members||[]).filter(x=>x.user_id!==currentUser.id),read=mine&&others.length&&others.every(x=>x.last_read_at&&new Date(x.last_read_at)>=new Date(message.created_at));stamp.textContent=new Date(message.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})+(mine?(read?" ✓✓":" ✓"):"")+(message.edited_at?" · edited":"");bubble.appendChild(stamp);box.append(avatar,bubble);renderReactionList(box,message.id);installMessageGestures(box,message);return box;}
-async function loadMessages(id) {
-  const { data, error } = await supabase.from("messages").select("*")
-    .eq("conversation_id", id).order("created_at", { ascending: true }).limit(150);
+const MESSAGE_PAGE_SIZE = 50;
+let oldestLoadedAt = null;
+let hasOlderMessages = false;
+
+async function fetchMessagePage(id, before = null) {
+  let query = supabase.from("messages").select("*")
+    .eq("conversation_id", id).order("created_at", { ascending: false }).limit(MESSAGE_PAGE_SIZE);
+  if (before) query = query.lt("created_at", before);
+  const { data, error } = await query;
   if (error) throw error;
+  return (data || []).reverse(); // oldest first, matching on-screen order
+}
+async function renderPage(page, position) {
   const box = $("messages");
-  messagesById = Object.fromEntries((data || []).map(message => [message.id,message]));
-  reactionsByMessage = {};
-  const messageIds = (data || []).map(message => message.id);
-  if (messageIds.length) {
-    const {data:reactionRows,error:reactionError} = await supabase.from("message_reactions").select("message_id,user_id,emoji").in("message_id",messageIds);
-    if (reactionError) console.warn("Could not load reactions:",reactionError.message);
+  for (const message of page) messagesById[message.id] = message;
+  const ids = page.map(message => message.id);
+  if (ids.length) {
+    const { data: reactionRows, error: reactionError } = await supabase.from("message_reactions")
+      .select("message_id,user_id,emoji").in("message_id", ids);
+    if (reactionError) console.warn("Could not load reactions:", reactionError.message);
     for (const reaction of reactionRows || []) (reactionsByMessage[reaction.message_id] ||= []).push(reaction);
   }
-  box.innerHTML = '<div class="day">YOUR CONVERSATION</div>';
-  for (const message of data || []) {
+  const nodes = [];
+  for (const message of page) {
     const node = await renderMessage(message);
-    if (!node) continue;
-    node.dataset.messageId = message.id;
-    box.appendChild(node);
+    if (node) { node.dataset.messageId = message.id; nodes.push(node); }
   }
+  if (position === "append") {
+    nodes.forEach(node => box.appendChild(node));
+  } else {
+    const anchor = box.querySelector(".msg");
+    nodes.forEach(node => box.insertBefore(node, anchor));
+  }
+}
+async function loadMessages(id) {
+  const box = $("messages");
+  const page = await fetchMessagePage(id);
+  messagesById = {};
+  reactionsByMessage = {};
+  box.innerHTML = '<div class="day">YOUR CONVERSATION</div><button type="button" class="load-earlier" id="loadEarlierButton" hidden>Load earlier messages</button>';
+  $("loadEarlierButton").addEventListener("click", () => loadEarlierMessages());
+  oldestLoadedAt = page[0]?.created_at || null;
+  hasOlderMessages = page.length === MESSAGE_PAGE_SIZE;
+  $("loadEarlierButton").hidden = !hasOlderMessages;
+  await renderPage(page, "append");
   box.scrollTop = box.scrollHeight;
+}
+async function loadEarlierMessages() {
+  const box = $("messages");
+  const button = $("loadEarlierButton");
+  if (!activeConversation || !hasOlderMessages || !oldestLoadedAt || !button) return false;
+  button.disabled = true;
+  try {
+    const page = await fetchMessagePage(activeConversation, oldestLoadedAt);
+    if (page.length) oldestLoadedAt = page[0].created_at;
+    hasOlderMessages = page.length === MESSAGE_PAGE_SIZE;
+    button.hidden = !hasOlderMessages;
+    const heightBefore = box.scrollHeight;
+    await renderPage(page, "prepend");
+    box.scrollTop += box.scrollHeight - heightBefore; // keep the reader's place
+    return page.length > 0;
+  } catch (error) {
+    notice(error.message || "Couldn't load earlier messages.");
+    return false;
+  } finally {
+    button.disabled = false;
+  }
 }
 async function markConversationRead(id) {
   const readAt = new Date().toISOString();
@@ -363,8 +459,10 @@ function subscribeToMessages(id) {
         const box = $("messages");
         if (!box.querySelector('[data-message-id="' + msg.id + '"]')) {
           const node = await renderMessage(msg);
-          node.dataset.messageId = msg.id;
-          box.appendChild(node);
+          if (node) {
+            node.dataset.messageId = msg.id;
+            box.appendChild(node);
+          }
           box.scrollTop = box.scrollHeight;
         }
       }
@@ -897,16 +995,28 @@ async function boot() {
   document.body.dataset.textSize = localStorage.getItem("cc-text-size") || "normal";
   document.body.dataset.reduceMotion = localStorage.getItem("cc-reduce-motion") || "false";
   $("cancelReplyButton").addEventListener("click",clearReplyTarget);
-  $("searchMessagesButton").addEventListener("click",async () => {
+  $("searchMessagesButton").addEventListener("click", async () => {
     if (!activeConversation) return notice("Open a chat first.");
     const term = prompt("Search messages in this conversation:");
     if (!term?.trim()) return;
-    const {data,error} = await supabase.from("messages").select("id,body").eq("conversation_id",activeConversation).ilike("body","%"+term.trim()+"%").order("created_at",{ascending:false}).limit(1);
+    // Escape LIKE wildcards so "50%" or "a_b" are matched literally.
+    const pattern = "%" + term.trim().replace(/[\\%_]/g, "\\$&") + "%";
+    const { data, error } = await supabase.from("messages").select("id,created_at")
+      .eq("conversation_id", activeConversation).ilike("body", pattern)
+      .order("created_at", { ascending: false }).limit(1);
     if (error) return notice(error.message || "Search failed.");
     if (!data?.length) return notice("No matching messages.");
-    const target = document.querySelector('[data-message-id="' + data[0].id + '"]');
-    if (target) { target.scrollIntoView({behavior:"smooth",block:"center"}); target.classList.add("search-hit"); setTimeout(()=>target.classList.remove("search-hit"),1600); }
-    else notice("Match found in older messages. Load more history to view it.");
+    const matchId = data[0].id;
+    const findNode = () => document.querySelector('[data-message-id="' + matchId + '"]');
+    // Page back through history until the match is on screen (bounded so it always ends).
+    for (let i = 0; i < 40 && !findNode() && hasOlderMessages; i++) {
+      if (!(await loadEarlierMessages())) break;
+    }
+    const target = findNode();
+    if (!target) return notice("That message couldn't be loaded.");
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.classList.add("search-hit");
+    setTimeout(() => target.classList.remove("search-hit"), 1600);
   });
   $("chatFilters").addEventListener("click",event => {
     const button = event.target.closest("[data-filter]");
