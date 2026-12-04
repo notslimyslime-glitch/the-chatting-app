@@ -614,3 +614,43 @@ body{height:100dvh;overflow:hidden}
 <section class="messages" id="messages"><div class="empty"><div class="big">✉</div><strong>Select a conversation</strong><p>Your messages will appear here.</p></div></section>
 <div class="composerwrap" id="composerwrap"><div class="reply-preview" id="replyPreview" hidden><div><small>Replying to</small><strong id="replyPreviewText"></strong></div><button id="cancelReplyButton" type="button" aria-label="Cancel reply">×</button></div><div class="attachbar"><input hidden id="photo" type="file" accept="image/*,video/*"></div><form class="composer" id="sendform"><button class="composer-camera" type="button" title="Attach photo or video" aria-label="Attach photo or video" onclick="document.getElementById('photo').click()"><svg class="ico"><use href="#i-image"/></svg></button><input id="messageInput" autocomplete="off" placeholder="Type a message"><button class="send" aria-label="Send message"><svg class="ico"><use href="#i-send"/></svg></button></form><div class="hint">Enter to send · Your messages are synced across your conversations</div></div><section class="section-view" id="sectionView" hidden></section></main><aside class="details" aria-label="Conversation details"><div class="details-head"><span>Conversation</span><svg class="ico"><use href="#i-more"/></svg></div><div class="details-person"><div class="avatar">c.</div><strong id="detailName">Select a conversation</strong><small id="detailStatus">Open a chat to see details</small></div><div class="details-section"><h3>About</h3><div class="details-note">A little space for the people and conversations that make your day.</div></div><div class="details-section"><h3>Shared content</h3><div class="shared-row"><span class="shared-thumb"><svg class="ico"><use href="#i-image"/></svg></span><span>Photos and videos</span></div><div class="shared-row"><span class="shared-thumb"><svg class="ico"><use href="#i-sticker"/></svg></span><span>Stickers</span></div></div><div class="details-section"><h3>Privacy</h3><div class="details-note">Only people in this conversation can see its messages.</div></div></aside><nav class="mobile-nav" id="mobileNav" aria-label="Main navigation"><button class="active" data-section="chats" aria-label="Chats"><svg class="ico"><use href="#i-chat"/></svg><span>Chats</span></button><button data-section="search-people" aria-label="Search people"><svg class="ico"><use href="#i-search"/></svg><span>Search</span></button><button data-section="profile" aria-label="Profile"><svg class="ico"><use href="#i-user"/></svg><span>Profile</span></button></nav></div><div class="story-viewer" id="storyViewer" hidden><div class="story-viewer-card"><button class="story-close" id="storyClose" aria-label="Close story">×</button><div class="story-viewer-user" id="storyViewerUser"></div><div class="story-viewer-body" id="storyViewerBody"></div><div class="story-viewer-actions" id="storyViewerActions"></div></div></div><div class="toast" id="toast"></div>
 <script type="module" src="./app.js"></script></body></html>
+/* Discord-style public status bubble */
+.public-profile-identity{min-height:150px}
+.public-profile-avatar{z-index:2}
+.public-profile-status{position:absolute;top:38px;left:170px;z-index:3;display:inline-flex;align-items:center;gap:9px;width:max-content;max-width:min(calc(100% - 178px),320px);min-height:48px;margin:0;padding:8px 16px 8px 9px;border:1px solid #393940;border-radius:28px;background:#242429;color:#f1f1f3;box-shadow:0 4px 12px #0005;font-size:15px;font-style:italic;font-weight:500;line-height:1.25;overflow-wrap:anywhere}
+.public-profile-status-plus{display:grid;place-items:center;flex:0 0 27px;width:27px;height:27px;border-radius:50%;background:#f1f1f2;color:#202024;font-size:23px;font-style:normal;font-weight:700;line-height:1}
+.public-profile-status:before,.public-profile-status:after{content:"";position:absolute;border-radius:50%;background:#242429;border:1px solid #393940}
+.public-profile-status:before{width:13px;height:13px;left:7px;top:-20px}
+.public-profile-status:after{width:20px;height:20px;left:27px;top:-13px}
+.public-profile-status>span{position:relative;z-index:1}
+.public-profile-status-plus{z-index:2!important}
+@media(max-width:760px){
+ .public-profile-identity{min-height:145px}
+ .public-profile-status{top:32px;left:145px;max-width:min(calc(100% - 153px),290px);min-height:44px;padding:7px 13px 7px 8px;font-size:14px}
+ .public-profile-status-plus{width:25px;height:25px;flex-basis:25px;font-size:21px}
+}
+/* Lightweight shimmer skeletons */
+@keyframes cc-skeleton-shimmer{0%{background-position:120% 0}100%{background-position:-20% 0}}
+.profile-skeleton,.mutual-skeleton{overflow:hidden}
+.skeleton-banner{height:190px;background:linear-gradient(100deg,#202126 25%,#303038 40%,#202126 55%);background-size:220% 100%;animation:cc-skeleton-shimmer 1.35s ease-in-out infinite}
+.skeleton-profile-body{position:relative;padding:0 20px;min-height:225px}
+.skeleton-avatar,.skeleton-status,.skeleton-line,.skeleton-button,.mutual-skeleton-row>span,.mutual-skeleton-row i{background:linear-gradient(100deg,#222228 25%,#34343c 42%,#222228 58%);background-size:220% 100%;animation:cc-skeleton-shimmer 1.35s ease-in-out infinite}
+.skeleton-avatar{width:104px;height:104px;border:5px solid #09090b;border-radius:50%;margin-top:-52px;position:relative}
+.skeleton-status{position:absolute;top:35px;left:170px;width:185px;height:48px;border-radius:28px}
+.skeleton-line{height:12px;border-radius:10px;margin-top:14px}
+.skeleton-name{width:48%;height:20px;margin-top:14px}
+.skeleton-handle{width:30%;height:12px}
+.skeleton-bio{width:80%;margin-top:25px}
+.skeleton-bio.short{width:58%;margin-top:10px}
+.skeleton-mutual{width:38%;margin-top:20px}
+.skeleton-actions{display:flex;gap:10px;padding:18px 20px}
+.skeleton-button{height:48px;flex:1;border-radius:11px}
+.skeleton-button.small{flex:0 0 48px}
+.mutual-skeleton{padding:8px 16px}
+.mutual-skeleton-row{display:flex;align-items:center;gap:12px;padding:9px 0}
+.mutual-skeleton-row>span{width:48px;height:48px;border-radius:50%;flex:0 0 48px}
+.mutual-skeleton-row>div{flex:1}
+.mutual-skeleton-row i{display:block;height:11px;width:42%;border-radius:8px;margin:5px 0}
+.mutual-skeleton-row i+i{width:26%;height:9px}
+@media(max-width:760px){.skeleton-banner{height:160px}.skeleton-profile-body{padding:0 16px;min-height:215px}.skeleton-avatar{width:92px;height:92px;margin-top:-46px}.skeleton-status{left:145px;top:30px;width:160px;height:44px}.skeleton-actions{padding:16px}}
+@media(prefers-reduced-motion:reduce){.skeleton-banner,.skeleton-avatar,.skeleton-status,.skeleton-line,.skeleton-button,.mutual-skeleton-row>span,.mutual-skeleton-row i{animation:none}}
