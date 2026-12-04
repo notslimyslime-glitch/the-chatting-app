@@ -656,7 +656,7 @@ async function renderSection(section) {
             <button class="profile-shortcut" type="button" data-open-section="friends"><svg class="ico"><use href="#i-users"/></svg> Friends</button>
             <button class="profile-shortcut" type="button" data-open-section="settings"><svg class="ico"><use href="#i-settings"/></svg> Settings</button>
           </div>
-          <div class="profile-info-card" style="margin-top:13px"><h3>About</h3><p>Your Chit Chat profile and personal app controls.</p></div>
+          <div class="profile-info-card" style="margin-top:13px"><h3>About</h3><p class="own-profile-bio">${escapeHtml(currentProfile?.bio || "No bio yet.")}</p></div>
         </div>
         <div class="profile-panel" data-profile-panel="activity" hidden><div class="profile-info-card"><h3>Activity</h3><p>Your recent chat activity will show up here.</p></div></div>
         <div class="profile-panel" data-profile-panel="connections" hidden><div class="profile-info-card"><h3>Connections</h3><p>Manage friend requests and your people here.</p><button class="section-btn secondary" type="button" data-open-section="friends" style="margin-top:14px">Open Friends</button></div></div>
@@ -667,10 +667,13 @@ async function renderSection(section) {
     view.innerHTML = sectionShell("PROFILE / EDIT","Edit Profile","Update how people see you on Chit Chat.",`
       <div class="section-card">
         <div class="profile-edit-preview"><div class="avatar profile-large">${currentProfile?.avatar_url ? '<img src="' + escapeHtml(currentProfile.avatar_url) + '" alt="Profile photo">' : escapeHtml(initials(name))}</div><div><strong>${escapeHtml(name)}</strong><small>@${escapeHtml(username)}</small></div></div>
+        <div class="profile-image-pickers">
+          <label class="section-field">Profile photo<input id="profileAvatarFile" type="file" accept="image/*"></label>
+          <label class="section-field">Profile banner<input id="profileBannerFile" type="file" accept="image/*"></label>
+        </div>
         <label class="section-field">Display name<input id="profileDisplayName" aria-label="Display name" value="${escapeHtml(name)}" maxlength="40" placeholder="Your display name"></label>
         <label class="section-field">Bio<textarea id="profileBio" maxlength="160" placeholder="A little about you">${escapeHtml(currentProfile?.bio||"")}</textarea></label>
-        <label class="section-field">Banner image URL<input id="profileBannerUrl" value="${escapeHtml(currentProfile?.banner_url||"")}" placeholder="https://…"></label>
-        <div class="section-note">Your username stays the same. Bio and banner appear on your public profile.</div>
+        <div class="section-note">Choose photos from your gallery. Images must be under 10 MB. Your bio is visible on your profile.</div>
         <button class="section-btn" id="saveProfileName" style="margin-top:15px">Save changes</button>
       </div>`);
   }
@@ -1009,10 +1012,9 @@ async function boot() {
       const display_name = $("profileDisplayName").value.trim().slice(0,40);
       if (!display_name) return notice("Enter a display name first.");
       const bio = $("profileBio")?.value.trim().slice(0,160) || "";
-      const banner_url = $("profileBannerUrl")?.value.trim() || null;
-      const {error} = await supabase.from("profiles").update({display_name,bio,banner_url}).eq("id",currentUser.id);
+      const {error} = await supabase.from("profiles").update({display_name,bio}).eq("id",currentUser.id);
       if (error) return notice(error.message);
-      Object.assign(currentProfile,{display_name,bio,banner_url});
+      Object.assign(currentProfile,{display_name,bio});
       renderProfile(); renderSection("profile"); notice("Profile updated.");
     }
     const storyButton = event.target.closest("[data-open-story]");
@@ -1022,6 +1024,28 @@ async function boot() {
     }
   });
   let peopleSearchTimer = null;
+  $("sectionView").addEventListener("change",async event=>{
+    const input=event.target;
+    if(!["profileAvatarFile","profileBannerFile"].includes(input.id)) return;
+    const file=input.files?.[0];
+    if(!file) return;
+    if(!file.type.startsWith("image/")) return notice("Choose an image file.");
+    if(file.size>10*1024*1024) return notice("Images must be under 10 MB.");
+    const column=input.id==="profileAvatarFile"?"avatar_url":"banner_url";
+    const path=currentUser.id+"/"+column+"/"+crypto.randomUUID();
+    notice("Uploading photo...");
+    const {error:uploadError}=await supabase.storage.from("profile-media").upload(path,file,{contentType:file.type,upsert:false});
+    if(uploadError) return notice(uploadError.message);
+    const {data}=supabase.storage.from("profile-media").getPublicUrl(path);
+    const url=data.publicUrl;
+    const {error}=await supabase.from("profiles").update({[column]:url}).eq("id",currentUser.id);
+    if(error){await supabase.storage.from("profile-media").remove([path]);return notice(error.message);}
+    currentProfile[column]=url;
+    renderProfile();
+    const editorPreview=document.querySelector(".profile-edit-preview .avatar");
+    if(editorPreview&&column==="avatar_url") editorPreview.innerHTML='<img src="'+escapeHtml(url)+'" alt="Profile photo">';
+    notice(column==="avatar_url"?"Profile photo updated.":"Profile banner updated.");
+  });
   $("sectionView").addEventListener("input",event=>{
     if(event.target.id!=="peopleSearchInput") return;
     clearTimeout(peopleSearchTimer);
