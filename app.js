@@ -640,29 +640,29 @@ async function renderSection(section) {
     const navOrder=localStorage.getItem("cc-nav-order")||"default";
     const convOptions=conversations.map(x=>'<option value="'+x.conversation_id+'">'+escapeHtml(x.label)+'</option>').join("");
     view.innerHTML = sectionShell("PROFILE / SETTINGS","Appearance","Make Chit Chat feel like yours.",`
-      <div class="section-card appearance-card"><div class="section-kicker">THEME & COLOUR</div>
+      <div class="appearance-group"><div class="section-kicker">THEME & COLOUR</div>
         <div class="setting-row"><div><strong>Theme</strong><small>Dark, light or your own custom look</small></div><select id="prefTheme"><option value="dark" ${theme==="dark"?"selected":""}>Dark</option><option value="light" ${theme==="light"?"selected":""}>Light</option><option value="custom" ${theme==="custom"?"selected":""}>Custom</option></select></div>
         <div class="setting-row"><div><strong>Accent colour</strong><small>Buttons, highlights and active states</small></div><input id="prefAccent" type="color" value="${accent}"></div>
         <div class="setting-row custom-colour-row"><div><strong>Custom background</strong><small>Used with the Custom theme</small></div><input id="prefCustomBg" type="color" value="${localStorage.getItem("cc-custom-bg")||"#101014"}"></div>
       </div>
-      <div class="section-card appearance-card"><div class="section-kicker">CHAT WALLPAPER</div>
+      <div class="appearance-group"><div class="section-kicker">CHAT WALLPAPER</div>
         <div class="setting-row"><div><strong>Global wallpaper</strong><small>Choose a background colour for all chats</small></div><input id="prefWallpaper" type="color" value="${wallpaper||"#080809"}"></div>
         <div class="setting-row"><div><strong>Conversation</strong><small>Set a wallpaper for one chat only</small></div><select id="prefWallpaperChat"><option value="">Choose a conversation</option>${convOptions}</select></div>
         <div class="setting-row"><div><strong>Chat-specific colour</strong><small>Overrides the global wallpaper</small></div><input id="prefChatWallpaper" type="color" value="#17171b"></div>
         <button class="section-btn secondary" id="saveChatWallpaper" type="button">Save conversation wallpaper</button>
         <button class="section-btn secondary" id="clearChatWallpaper" type="button">Remove conversation wallpaper</button>
       </div>
-      <div class="section-card appearance-card"><div class="section-kicker">MESSAGE BUBBLES</div>
+      <div class="appearance-group"><div class="section-kicker">MESSAGE BUBBLES</div>
         <div class="setting-row"><div><strong>Bubble shape</strong><small>Change message corner style</small></div><select id="prefBubbles"><option value="soft">Soft</option><option value="crisp">Crisp</option><option value="round">Pill</option></select></div>
         <div class="setting-row"><div><strong>Bubble colour</strong><small>Custom colour for your sent messages</small></div><input id="prefBubbleColor" type="color" value="${bubbleColor||"#303036"}"></div>
         <div class="setting-row"><div><strong>Message text size</strong><small>Adjust chat readability</small></div><select id="prefTextSize"><option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option></select></div>
       </div>
-      <div class="section-card appearance-card"><div class="section-kicker">TYPE & ICONS</div>
+      <div class="appearance-group"><div class="section-kicker">TYPE & ICONS</div>
         <div class="setting-row"><div><strong>Font</strong><small>Choose a readable typeface</small></div><select id="prefFont"><option value="system">System</option><option value="rounded">Rounded</option><option value="serif">Serif</option><option value="mono">Monospace</option></select></div>
         <div class="setting-row"><div><strong>App icon style</strong><small>Choose the look of navigation icons</small></div><select id="prefIcon"><option value="outline">Outline</option><option value="solid">Solid</option><option value="minimal">Minimal</option></select></div>
         <div class="setting-row"><div><strong>Navigation layout</strong><small>Choose which tab appears first</small></div><select id="prefNavOrder"><option value="default">Chats · Search · Profile</option><option value="profile-first">Profile · Chats · Search</option><option value="search-first">Search · Chats · Profile</option></select></div>
       </div>
-      <div class="section-card appearance-card"><div class="section-kicker">MORE</div>
+      <div class="appearance-group"><div class="section-kicker">MORE</div>
         <div class="setting-row"><div><strong>Layout density</strong><small>Choose how much fits on screen</small></div><select id="prefDensity"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></div>
         <div class="setting-row"><div><strong>Reduce animations</strong><small>Keep motion subtle</small></div><input id="prefMotion" type="checkbox" ${localStorage.getItem("cc-reduce-motion")==="true"?"checked":""}></div>
       </div>
