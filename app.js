@@ -688,6 +688,7 @@ async function renderSection(section) {
     loadFriendships();
   } else if (section === "profile") {
     const name = currentProfile?.display_name || currentProfile?.username || "Your profile";
+    const username = currentProfile?.username || "";
 
     view.innerHTML = `
       <div class="profile-page">
@@ -715,7 +716,6 @@ async function renderSection(section) {
       </div>`;
   } else if (section === "edit-profile") {
     const name = currentProfile?.display_name || currentProfile?.username || "";
-    const username = currentProfile?.username || "";
     const avatar = currentProfile?.avatar_url
       ? '<img src="' + escapeHtml(currentProfile.avatar_url) + '" alt="Profile photo">'
       : escapeHtml(initials(name));
