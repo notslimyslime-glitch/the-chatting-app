@@ -582,6 +582,7 @@ function switchSection(section) {
   document.querySelectorAll("[data-section]").forEach(button => button.classList.toggle("active", button.dataset.section === section || (["friends","settings","edit-profile"].includes(section) && button.dataset.section === "profile")));
   if (section === "chats") {
     root.classList.remove("profile-mode");
+    root.classList.remove("search-mode");
     root.classList.remove("section-mode");
     if (window.matchMedia("(max-width:760px)").matches) root.classList.remove("show-chat");
     return;
@@ -589,6 +590,7 @@ function switchSection(section) {
   root.classList.remove("show-chat");
   root.classList.add("section-mode");
   root.classList.toggle("profile-mode", ["profile","friends","settings","edit-profile"].includes(section));
+  root.classList.toggle("search-mode", section === "search-people");
   renderSection(section);
 }
 function sectionShell(kicker,title,description,content) {
@@ -614,7 +616,7 @@ function renderSection(section) {
         <div class="setting-row"><div><strong>Reduce animations</strong><small>Keep motion subtle</small></div><input id="prefMotion" type="checkbox" ${localStorage.getItem("cc-reduce-motion")==="true"?"checked":""} style="width:22px;height:22px;accent-color:#9ab4a8"></div>
       </div><button class="section-btn" id="saveAppearance">Save appearance</button><span id="appearanceStatus" style="margin-left:12px;color:#9ab4a8;font-size:12px"></span>`);
   } else if (section === "search-people") {
-    view.innerHTML = '<div class="compact-section-top"><button class="compact-back" type="button" data-open-section="chats" aria-label="Back"><svg class="ico"><use href="#i-arrow-left"/></svg></button><strong>Search by Username</strong><span></span></div><div class="compact-section-content"><label class="compact-search-label"><input id="peopleSearchInput" placeholder="Search by username" autocomplete="off" spellcheck="false" aria-label="Search by username"></label><div id="peopleSearchResults" class="compact-search-results"></div></div>';
+    view.innerHTML = '<div class="compact-section-top search-section-top"><strong>Search by Username</strong></div><div class="compact-section-content"><label class="compact-search-label"><input id="peopleSearchInput" placeholder="Search by username" autocomplete="off" spellcheck="false" aria-label="Search by username"></label><div id="peopleSearchResults" class="compact-search-results"></div></div>';
   } else if (section === "notifications") {
     view.innerHTML = '<div class="compact-section-top"><button class="compact-back" type="button" data-open-section="chats" aria-label="Back to chats"><svg class="ico"><use href="#i-arrow-left"/></svg></button><strong>Notifications</strong><span></span></div><div class="compact-notification-content"><div id="friendNotifications"><div class="friend-notifications-empty">Loading notifications…</div></div></div>';
     renderFriendNotifications();
