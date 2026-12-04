@@ -601,8 +601,7 @@ function renderSection(section) {
     const savedAccent = localStorage.getItem("cc-accent");
     const accent = !savedAccent || ["#9ab4a8","#8fa99f","#d5e4dc"].includes(savedAccent.toLowerCase()) ? "#d1d1d4" : savedAccent;
     const density = localStorage.getItem("cc-density") || "comfortable";
-    view.innerHTML = sectionShell("PROFILE / SETTINGS","Settings","Tune your Chit Chat experience.",`<button class="section-btn secondary" data-open-section="profile" style="margin-bottom:14px">← Back to Profile</button>
-      <div class="section-card"><div class="section-kicker">Appearance</div>
+    view.innerHTML = sectionShell("PROFILE / SETTINGS","Settings","Tune your Chit Chat experience.",`<div class="section-card"><div class="section-kicker">Appearance</div>
         <div class="setting-row"><div><strong>Color theme</strong><small>Choose the mood of the whole app</small></div><select id="prefTheme"><option value="dark" ${theme==="dark"?"selected":""}>Dark</option><option value="light" ${theme==="light"?"selected":""}>Light</option></select></div>
         <div class="setting-row"><div><strong>Accent color</strong><small>Buttons, highlights and active states</small></div><input id="prefAccent" type="color" value="${accent}"></div>
         <div class="setting-row"><div><strong>Layout density</strong><small>Choose how much fits on screen</small></div><select id="prefDensity"><option value="comfortable" ${density==="comfortable"?"selected":""}>Comfortable</option><option value="compact" ${density==="compact"?"selected":""}>Compact</option></select></div>
