@@ -671,30 +671,95 @@ function friendshipStatus(userId) {
   const pair = pairFor(userId);
   return friendships.find(row => row.user_a === pair[0] && row.user_b === pair[1]) || null;
 }
+function notificationSeenKey() { return "chitchat:friend-notifications-seen:" + currentUser.id; }
+function getSeenNotificationKeys() {
+  try { return new Set(JSON.parse(localStorage.getItem(notificationSeenKey()) || "[]")); }
+  catch { return new Set(); }
+}
+function renderFriendNotifications() {
+  const panel = $("friendNotifications");
+  const badge = $("friendNotificationBadge");
+  if (!panel || !badge || !currentUser) return;
+  const incoming = friendships.filter(row=>row.status==="pending" && row.requested_by!==currentUser.id);
+  const outgoing = friendships.filter(row=>row.requested_by===currentUser.id);
+  const notifications = [
+    ...incoming.map(row=>({row,kind:"incoming",key:row.id+":incoming"})),
+    ...outgoing.filter(row=>row.status==="accepted").map(row=>({row,kind:"accepted",key:row.id+":accepted"}))
+  ];
+  const seen = getSeenNotificationKeys();
+  const unread = notifications.filter(item=>!seen.has(item.key)).length;
+  badge.textContent = unread > 9 ? "9+" : String(unread);
+  badge.hidden = unread === 0;
+  if (!notifications.length) {
+    panel.innerHTML = '<div class="friend-notifications-empty">You’re all caught up.</div>';
+    return;
+  }
+  panel.innerHTML = '<div class="friend-notifications-heading">Notifications</div>' + notifications.map(item=>{
+    const id = item.row.user_a===currentUser.id ? item.row.user_b : item.row.user_a;
+    const person = friendshipProfiles[id] || {};
+    const name = person.display_name || person.username || "Someone";
+    const avatar = person.avatar_url ? '<img src="'+escapeHtml(person.avatar_url)+'" alt="">' : escapeHtml(initials(name));
+    if (item.kind==="incoming") {
+      return '<div class="friend-notification'+(seen.has(item.key)?"":" unread")+'"><div class="notification-avatar">'+avatar+'</div><div class="notification-copy"><strong>'+escapeHtml(name)+'</strong><span>sent you a friend request</span><div class="notification-actions"><button data-friend-action="accept" data-friendship-id="'+item.row.id+'" data-user-id="'+id+'">Accept</button><button data-friend-action="remove" data-friendship-id="'+item.row.id+'" data-user-id="'+id+'">Decline</button></div></div></div>';
+    }
+    return '<div class="friend-notification'+(seen.has(item.key)?"":" unread")+'"><div class="notification-avatar">'+avatar+'</div><div class="notification-copy"><strong>'+escapeHtml(name)+'</strong><span>accepted your friend request</span><small class="notification-status">You’re now friends</small></div></div>';
+  }).join("");
+}
+function markFriendNotificationsSeen() {
+  if (!currentUser) return;
+  const keys = friendships.flatMap(row=>{
+    if (row.status==="pending" && row.requested_by!==currentUser.id) return [row.id+":incoming"];
+    if (row.status==="accepted" && row.requested_by===currentUser.id) return [row.id+":accepted"];
+    return [];
+  });
+  const seen = getSeenNotificationKeys();
+  keys.forEach(key=>seen.add(key));
+  localStorage.setItem(notificationSeenKey(),JSON.stringify([...seen]));
+  renderFriendNotifications();
+}
+function subscribeToFriendNotifications() {
+  if (!currentUser) return;
+  supabase.channel("friend-notifications-"+currentUser.id)
+    .on("postgres_changes",{event:"*",schema:"public",table:"friendships"},payload=>{
+      const row = payload.new || payload.old;
+      if (row && (row.user_a===currentUser.id || row.user_b===currentUser.id)) {
+        loadFriendships().catch(error=>console.warn("Notification refresh failed:",error));
+      }
+    }).subscribe();
+}
+
 async function loadFriendships() {
   const target = $("friendLists");
-  if (!target || !currentUser) return;
+  if (!currentUser) return;
   const {data,error} = await supabase.from("friendships").select("*")
     .or("user_a.eq."+currentUser.id+",user_b.eq."+currentUser.id)
     .order("updated_at",{ascending:false});
-  if (error) { target.textContent = "Could not load friends: " + error.message; return; }
+  if (error) {
+    if (target) target.textContent = "Could not load friends: " + error.message;
+    console.warn("Friendship refresh failed:",error.message);
+    return;
+  }
   friendships = data || [];
   const ids = [...new Set(friendships.map(row => row.user_a === currentUser.id ? row.user_b : row.user_a))];
   const {data:people,error:peopleError} = ids.length
-    ? await supabase.from("profiles").select("id,username,display_name").in("id",ids)
+    ? await supabase.from("profiles").select("id,username,display_name,avatar_url").in("id",ids)
     : {data:[],error:null};
-  if (peopleError) { target.textContent = peopleError.message; return; }
+  if (peopleError) {
+    if (target) target.textContent = peopleError.message;
+    return;
+  }
   friendshipProfiles = Object.fromEntries((people||[]).map(person=>[person.id,person]));
-  const incoming = friendships.filter(row=>row.status==="pending" && row.requested_by!==currentUser.id);
-  const outgoing = friendships.filter(row=>row.status==="pending" && row.requested_by===currentUser.id);
-  const accepted = friendships.filter(row=>row.status==="accepted");
-  const rowHtml = (row,action,label) => {
-    const id = row.user_a===currentUser.id ? row.user_b : row.user_a;
-    const person = friendshipProfiles[id] || {};
-    const name = person.display_name || person.username || "Member";
-    return '<div class="section-row"><div class="avatar">'+escapeHtml(initials(name))+'</div><div class="section-row-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username||"")+'</small></div><button class="section-btn secondary" data-friend-action="'+action+'" data-friendship-id="'+row.id+'" data-user-id="'+id+'" '+(person.username?'':'disabled')+'>'+label+'</button>'+(action==="message" ? '<button class="section-btn secondary" data-friend-action="remove" data-friendship-id="'+row.id+'" data-user-id="'+id+'">Remove</button>' : '')+'</div>';
-  };
-  target.innerHTML = '<h3>Friends · '+accepted.length+'</h3>'+(accepted.map(row=>rowHtml(row,"message","Message")).join("")||'<p class="section-note">Your friend list is empty for now.</p>');
+  if (target) {
+    const accepted = friendships.filter(row=>row.status==="accepted");
+    const rowHtml = (row,action,label) => {
+      const id = row.user_a===currentUser.id ? row.user_b : row.user_a;
+      const person = friendshipProfiles[id] || {};
+      const name = person.display_name || person.username || "Member";
+      return '<div class="section-row"><div class="avatar">'+escapeHtml(initials(name))+'</div><div class="section-row-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username||"")+'</small></div><button class="section-btn secondary" data-friend-action="'+action+'" data-friendship-id="'+row.id+'" data-user-id="'+id+'" '+(person.username?'':'disabled')+'>'+label+'</button>'+(action==="message" ? '<button class="section-btn secondary" data-friend-action="remove" data-friendship-id="'+row.id+'" data-user-id="'+id+'">Remove</button>' : '')+'</div>';
+    };
+    target.innerHTML = '<h3>Friends · '+accepted.length+'</h3>'+(accepted.map(row=>rowHtml(row,"message","Message")).join("")||'<p class="section-note">Your friend list is empty for now.</p>');
+  }
+  renderFriendNotifications();
 }
 async function searchPeople() {
   const term = $("peopleSearchInput")?.value.trim().replace(/^@/,"").toLowerCase();
@@ -807,6 +872,21 @@ async function boot() {
   });
 
   document.querySelectorAll("[data-section]").forEach(button => button.addEventListener("click", () => switchSection(button.dataset.section)));
+  $("friendBellButton").addEventListener("click", () => {
+    const panel = $("friendNotifications");
+    const opening = panel.hidden;
+    panel.hidden = !opening;
+    if (opening) markFriendNotificationsSeen();
+  });
+  document.addEventListener("click", event => {
+    if (!event.target.closest(".friend-notification-wrap")) $("friendNotifications").hidden = true;
+  });
+  $("friendNotifications").addEventListener("click", async event => {
+    const actionButton = event.target.closest("[data-friend-action]");
+    if (!actionButton) return;
+    try { await performFriendAction(actionButton); }
+    catch (error) { notice(error.message || "Friend action failed."); }
+  });
 
   $("sectionView").addEventListener("click", async event => {
     const openSectionButton = event.target.closest("[data-open-section]");
@@ -965,6 +1045,8 @@ async function startApp() {
     hideAuth();
     await loadConversations();
     await loadStories();
+    await loadFriendships();
+    subscribeToFriendNotifications();
     applyAppearance();
   } catch (e) {
     showAuth();
