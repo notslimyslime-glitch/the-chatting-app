@@ -295,6 +295,7 @@ async function loadMessages(id) {
     for (const reaction of reactionRows || []) (reactionsByMessage[reaction.message_id] ||= []).push(reaction);
   }
   box.innerHTML = '<div class="day">YOUR CONVERSATION</div>';
+  applyChatWallpaper(id);
   for (const message of data || []) {
     const node = await renderMessage(message);
     if (!node) continue;
@@ -580,6 +581,7 @@ function applyAppearance(settings = {}) {
   const accent = settings.accent || (!savedAccent || ["#9ab4a8","#8fa99f","#d5e4dc"].includes(savedAccent.toLowerCase()) ? "#d1d1d4" : savedAccent);
   const density = settings.density || localStorage.getItem("cc-density") || "comfortable";
   root.classList.toggle("theme-light", theme === "light");
+  root.classList.toggle("theme-custom",theme==="custom");
   root.style.setProperty("--accent", accent);
   root.style.setProperty("--accent2", accent);
   root.style.setProperty("--cc-accent", accent);
@@ -587,6 +589,31 @@ function applyAppearance(settings = {}) {
   localStorage.setItem("cc-theme", theme);
   localStorage.setItem("cc-accent", accent);
   localStorage.setItem("cc-density", density);
+  if(theme==="custom")root.style.setProperty("--bg",localStorage.getItem("cc-custom-bg")||"#101014");
+  applySavedCustomizations();
+}
+function applySavedCustomizations(){
+  const body=document.body,root=document.documentElement;
+  const fonts={system:'Inter,"Segoe UI",system-ui,sans-serif',rounded:'"Trebuchet MS",system-ui,sans-serif',serif:'Georgia,serif',mono:'"SFMono-Regular",Consolas,monospace'};
+  root.style.setProperty("--cc-font",fonts[localStorage.getItem("cc-font")||"system"]||fonts.system);
+  body.dataset.bubbles=localStorage.getItem("cc-bubbles")||"soft";
+  body.dataset.textSize=localStorage.getItem("cc-text-size")||"normal";
+  body.dataset.iconStyle=localStorage.getItem("cc-icon-style")||"outline";
+  const color=localStorage.getItem("cc-bubble-color");
+  root.style.setProperty("--mine-bubble",color||"#303036");
+  const nav=document.querySelector("#mobileNav");
+  if(nav){
+    const order=(localStorage.getItem("cc-nav-order")||"default").split("-")[0];
+    const preferred=localStorage.getItem("cc-nav-order")||"default";
+    const sequence=preferred==="profile-first"?["profile","chats","search-people"]:preferred==="search-first"?["search-people","chats","profile"]:["chats","search-people","profile"];
+    sequence.forEach(id=>{const button=nav.querySelector('[data-section="'+id+'"]');if(button)nav.appendChild(button);});
+  }
+}
+function applyChatWallpaper(id){
+  const box=$("messages");if(!box)return;
+  const map=JSON.parse(localStorage.getItem("cc-chat-wallpapers")||"{}");
+  const color=map[id]||localStorage.getItem("cc-wallpaper")||"";
+  box.style.backgroundImage="none";box.style.backgroundColor=color||"";
 }
 function switchSection(section) {
   const root = $("appRoot");
@@ -619,16 +646,45 @@ async function renderSection(section) {
     const savedAccent = localStorage.getItem("cc-accent");
     const accent = !savedAccent || ["#9ab4a8","#8fa99f","#d5e4dc"].includes(savedAccent.toLowerCase()) ? "#d1d1d4" : savedAccent;
     const density = localStorage.getItem("cc-density") || "comfortable";
-    view.innerHTML = sectionShell("PROFILE / SETTINGS","Settings","Tune your Chit Chat experience.",`<div class="section-card"><div class="section-kicker">Appearance</div>
-        <div class="setting-row"><div><strong>Color theme</strong><small>Choose the mood of the whole app</small></div><select id="prefTheme"><option value="dark" ${theme==="dark"?"selected":""}>Dark</option><option value="light" ${theme==="light"?"selected":""}>Light</option></select></div>
-        <div class="setting-row"><div><strong>Accent color</strong><small>Buttons, highlights and active states</small></div><input id="prefAccent" type="color" value="${accent}"></div>
-        <div class="setting-row"><div><strong>Layout density</strong><small>Choose how much fits on screen</small></div><select id="prefDensity"><option value="comfortable" ${density==="comfortable"?"selected":""}>Comfortable</option><option value="compact" ${density==="compact"?"selected":""}>Compact</option></select></div>
+    const theme=localStorage.getItem("cc-theme")||"dark";
+    const accent=localStorage.getItem("cc-accent")||"#d1d1d4";
+    const bubbleColor=localStorage.getItem("cc-bubble-color")||"";
+    const font=localStorage.getItem("cc-font")||"system";
+    const wallpaper=localStorage.getItem("cc-wallpaper")||"";
+    const navOrder=localStorage.getItem("cc-nav-order")||"default";
+    const convOptions=conversations.map(x=>'<option value="'+x.conversation_id+'">'+escapeHtml(x.label)+'</option>').join("");
+    view.innerHTML = sectionShell("PROFILE / SETTINGS","Appearance","Make Chit Chat feel like yours.",`
+      <div class="section-card appearance-card"><div class="section-kicker">THEME & COLOUR</div>
+        <div class="setting-row"><div><strong>Theme</strong><small>Dark, light or your own custom look</small></div><select id="prefTheme"><option value="dark" ${theme==="dark"?"selected":""}>Dark</option><option value="light" ${theme==="light"?"selected":""}>Light</option><option value="custom" ${theme==="custom"?"selected":""}>Custom</option></select></div>
+        <div class="setting-row"><div><strong>Accent colour</strong><small>Buttons, highlights and active states</small></div><input id="prefAccent" type="color" value="${accent}"></div>
+        <div class="setting-row custom-colour-row"><div><strong>Custom background</strong><small>Used with the Custom theme</small></div><input id="prefCustomBg" type="color" value="${localStorage.getItem("cc-custom-bg")||"#101014"}"></div>
       </div>
-      <div class="section-card"><div class="section-kicker">Chat appearance</div>
-        <div class="setting-row"><div><strong>Message bubble style</strong><small>Soft rounded or crisp corners</small></div><select id="prefBubbles"><option value="soft" ${(localStorage.getItem("cc-bubbles")||"soft")==="soft"?"selected":""}>Soft</option><option value="crisp" ${localStorage.getItem("cc-bubbles")==="crisp"?"selected":""}>Crisp</option></select></div>
-        <div class="setting-row"><div><strong>Message text size</strong><small>Adjust chat readability</small></div><select id="prefTextSize"><option value="small" ${localStorage.getItem("cc-text-size")==="small"?"selected":""}>Small</option><option value="normal" ${(!localStorage.getItem("cc-text-size")||localStorage.getItem("cc-text-size")==="normal")?"selected":""}>Normal</option><option value="large" ${localStorage.getItem("cc-text-size")==="large"?"selected":""}>Large</option></select></div>
-        <div class="setting-row"><div><strong>Reduce animations</strong><small>Keep motion subtle</small></div><input id="prefMotion" type="checkbox" ${localStorage.getItem("cc-reduce-motion")==="true"?"checked":""} style="width:22px;height:22px;accent-color:#9ab4a8"></div>
-      </div><button class="section-btn" id="saveAppearance">Save appearance</button><span id="appearanceStatus" style="margin-left:12px;color:#9ab4a8;font-size:12px"></span>`);
+      <div class="section-card appearance-card"><div class="section-kicker">CHAT WALLPAPER</div>
+        <div class="setting-row"><div><strong>Global wallpaper</strong><small>Choose a background colour for all chats</small></div><input id="prefWallpaper" type="color" value="${wallpaper||"#080809"}"></div>
+        <div class="setting-row"><div><strong>Conversation</strong><small>Set a wallpaper for one chat only</small></div><select id="prefWallpaperChat"><option value="">Choose a conversation</option>${convOptions}</select></div>
+        <div class="setting-row"><div><strong>Chat-specific colour</strong><small>Overrides the global wallpaper</small></div><input id="prefChatWallpaper" type="color" value="#17171b"></div>
+        <button class="section-btn secondary" id="saveChatWallpaper" type="button">Save conversation wallpaper</button>
+        <button class="section-btn secondary" id="clearChatWallpaper" type="button">Remove conversation wallpaper</button>
+      </div>
+      <div class="section-card appearance-card"><div class="section-kicker">MESSAGE BUBBLES</div>
+        <div class="setting-row"><div><strong>Bubble shape</strong><small>Change message corner style</small></div><select id="prefBubbles"><option value="soft">Soft</option><option value="crisp">Crisp</option><option value="round">Pill</option></select></div>
+        <div class="setting-row"><div><strong>Bubble colour</strong><small>Custom colour for your sent messages</small></div><input id="prefBubbleColor" type="color" value="${bubbleColor||"#303036"}"></div>
+        <div class="setting-row"><div><strong>Message text size</strong><small>Adjust chat readability</small></div><select id="prefTextSize"><option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option></select></div>
+      </div>
+      <div class="section-card appearance-card"><div class="section-kicker">TYPE & ICONS</div>
+        <div class="setting-row"><div><strong>Font</strong><small>Choose a readable typeface</small></div><select id="prefFont"><option value="system">System</option><option value="rounded">Rounded</option><option value="serif">Serif</option><option value="mono">Monospace</option></select></div>
+        <div class="setting-row"><div><strong>App icon style</strong><small>Choose the look of navigation icons</small></div><select id="prefIcon"><option value="outline">Outline</option><option value="solid">Solid</option><option value="minimal">Minimal</option></select></div>
+        <div class="setting-row"><div><strong>Navigation layout</strong><small>Choose which tab appears first</small></div><select id="prefNavOrder"><option value="default">Chats · Search · Profile</option><option value="profile-first">Profile · Chats · Search</option><option value="search-first">Search · Chats · Profile</option></select></div>
+      </div>
+      <div class="section-card appearance-card"><div class="section-kicker">MORE</div>
+        <div class="setting-row"><div><strong>Layout density</strong><small>Choose how much fits on screen</small></div><select id="prefDensity"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></div>
+        <div class="setting-row"><div><strong>Reduce animations</strong><small>Keep motion subtle</small></div><input id="prefMotion" type="checkbox" ${localStorage.getItem("cc-reduce-motion")==="true"?"checked":""}></div>
+      </div>
+      <button class="section-btn" id="saveAppearance">Save appearance</button><span id="appearanceStatus" class="appearance-status"></span>`);
+    $("prefBubbles").value=localStorage.getItem("cc-bubbles")||"soft";
+    $("prefTextSize").value=localStorage.getItem("cc-text-size")||"normal";
+    $("prefFont").value=font;$("prefIcon").value=localStorage.getItem("cc-icon-style")||"outline";
+    $("prefNavOrder").value=navOrder;$("prefDensity").value=localStorage.getItem("cc-density")||"comfortable";
   } else if (section === "public-profile") {
     view.innerHTML = '<div class="compact-section-top"><button class="compact-back" type="button" data-open-section="'+profileReturnSection+'" aria-label="Back"><svg class="ico"><use href="#i-arrow-left"/></svg></button><strong>Profile</strong><span></span></div><div id="publicProfileView" class="public-profile-view">Loading profile…</div>';
     if (activePublicProfileId) await showPublicProfile(activePublicProfileId);
@@ -1103,13 +1159,20 @@ async function boot() {
     if (event.target.id === "sectionAddStory") createStory();
     if (event.target.id === "saveAppearance") {
       applyAppearance({theme:$("prefTheme").value,accent:$("prefAccent").value,density:$("prefDensity").value});
-      document.body.dataset.bubbles = $("prefBubbles").value;
-      document.body.dataset.textSize = $("prefTextSize").value;
-      document.body.dataset.reduceMotion = $("prefMotion").checked ? "true" : "false";
-      localStorage.setItem("cc-bubbles",document.body.dataset.bubbles);
-      localStorage.setItem("cc-text-size",document.body.dataset.textSize);
-      localStorage.setItem("cc-reduce-motion",document.body.dataset.reduceMotion);
-      $("appearanceStatus").textContent = "Saved ✓";
+      const values={"cc-bubbles":$("prefBubbles").value,"cc-text-size":$("prefTextSize").value,"cc-reduce-motion":$("prefMotion").checked?"true":"false","cc-font":$("prefFont").value,"cc-icon-style":$("prefIcon").value,"cc-nav-order":$("prefNavOrder").value,"cc-custom-bg":$("prefCustomBg").value,"cc-bubble-color":$("prefBubbleColor").value,"cc-wallpaper":$("prefWallpaper").value};
+      Object.entries(values).forEach(([k,v])=>localStorage.setItem(k,v));
+      applySavedCustomizations();
+      $("appearanceStatus").textContent="Saved ✓";
+    }
+    if(event.target.id==="saveChatWallpaper"){
+      const id=$("prefWallpaperChat").value;if(!id)return notice("Choose a conversation first.");
+      const map=JSON.parse(localStorage.getItem("cc-chat-wallpapers")||"{}");map[id]=$("prefChatWallpaper").value;localStorage.setItem("cc-chat-wallpapers",JSON.stringify(map));
+      if(activeConversation===id)applyChatWallpaper(id);notice("Conversation wallpaper saved.");
+    }
+    if(event.target.id==="clearChatWallpaper"){
+      const id=$("prefWallpaperChat").value;if(!id)return notice("Choose a conversation first.");
+      const map=JSON.parse(localStorage.getItem("cc-chat-wallpapers")||"{}");delete map[id];localStorage.setItem("cc-chat-wallpapers",JSON.stringify(map));
+      if(activeConversation===id)applyChatWallpaper(id);notice("Conversation wallpaper removed.");
     }
     if (event.target.id === "useSolidBanner") {
       const color=$("profileBannerColor")?.value || "#24242a";
