@@ -582,6 +582,7 @@ function switchSection(section) {
   const root = $("appRoot");
   const valid = ["chats","search-people","notifications","friends","stories","explore","profile","settings","edit-profile","public-profile","mutual-friends"];
   if (!valid.includes(section)) return;
+  currentSection = section;
   document.querySelectorAll("[data-section]").forEach(button => button.classList.toggle("active", button.dataset.section === section || (["friends","settings","edit-profile"].includes(section) && button.dataset.section === "profile")));
   if (section === "chats") {
     root.classList.remove("profile-mode");
@@ -619,7 +620,7 @@ function renderSection(section) {
         <div class="setting-row"><div><strong>Reduce animations</strong><small>Keep motion subtle</small></div><input id="prefMotion" type="checkbox" ${localStorage.getItem("cc-reduce-motion")==="true"?"checked":""} style="width:22px;height:22px;accent-color:#9ab4a8"></div>
       </div><button class="section-btn" id="saveAppearance">Save appearance</button><span id="appearanceStatus" style="margin-left:12px;color:#9ab4a8;font-size:12px"></span>`);
   } else if (section === "public-profile") {
-    view.innerHTML = '<div class="compact-section-top"><button class="compact-back" type="button" data-open-section="chats" aria-label="Back"><svg class="ico"><use href="#i-arrow-left"/></svg></button><strong>Profile</strong><span></span></div><div id="publicProfileView" class="public-profile-view">Loading profile…</div>';
+    view.innerHTML = '<div class="compact-section-top"><button class="compact-back" type="button" data-open-section="'+profileReturnSection+'" aria-label="Back"><svg class="ico"><use href="#i-arrow-left"/></svg></button><strong>Profile</strong><span></span></div><div id="publicProfileView" class="public-profile-view">Loading profile…</div>';
     if (activePublicProfileId) await showPublicProfile(activePublicProfileId);
   } else if (section === "mutual-friends") {
     view.innerHTML = '<div class="compact-section-top"><button class="compact-back" type="button" data-open-section="public-profile" aria-label="Back"><svg class="ico"><use href="#i-arrow-left"/></svg></button><strong>Mutual Friends</strong><span></span></div><div id="mutualFriendsView" class="mutual-friends-view">Loading mutual friends…</div>';
@@ -678,6 +679,8 @@ let friendships = [];
 let friendshipProfiles = {};
 let friendListFilter = "all";
 let activePublicProfileId = null;
+let currentSection = "chats";
+let profileReturnSection = "chats";
 
 function pairFor(userId) {
   return [currentUser.id,userId].sort();
@@ -980,7 +983,7 @@ async function boot() {
     const mutualButton = event.target.closest("[data-open-mutual]");
     if (mutualButton) { activePublicProfileId=mutualButton.dataset.openMutual; switchSection("mutual-friends"); return; }
     const profileButton = event.target.closest("[data-view-profile]");
-    if (profileButton) { activePublicProfileId=profileButton.dataset.viewProfile; switchSection("public-profile"); return; }
+    if (profileButton) { activePublicProfileId=profileButton.dataset.viewProfile; profileReturnSection=currentSection; switchSection("public-profile"); return; }
     const friendAction = event.target.closest("[data-friend-action]");
     if (friendAction) {
       try { await performFriendAction(friendAction); }
@@ -1064,7 +1067,7 @@ async function boot() {
   $("storyClose").addEventListener("click",closeStoryViewer);
   $("storyViewer").addEventListener("click",event=>{if(event.target.id==="storyViewer")closeStoryViewer();});
   $("mobileBackButton")?.addEventListener("click", () => $("appRoot").classList.remove("show-chat"));
-  ["activeName","activeAvatar"].forEach(id=>$(id)?.addEventListener("click",event=>{const userId=event.currentTarget.dataset.profileUserId;if(userId){activePublicProfileId=userId;switchSection("public-profile");}}));
+  ["activeName","activeAvatar"].forEach(id=>$(id)?.addEventListener("click",event=>{const userId=event.currentTarget.dataset.profileUserId;if(userId){activePublicProfileId=userId;profileReturnSection="chats";switchSection("public-profile");}}));
   $("messageInput").addEventListener("input", () => {
     if (!messageChannel) return;
     messageChannel.send({type:"broadcast",event:"typing",payload:{user_id:currentUser.id,username:currentProfile?.username,is_typing:true}});
