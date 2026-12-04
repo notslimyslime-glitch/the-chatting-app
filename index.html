@@ -572,6 +572,12 @@ body{height:100dvh;overflow:hidden}
 #activeName[data-profile-user-id]:not([data-profile-user-id=""]),#activeAvatar[data-profile-user-id]:not([data-profile-user-id=""]){cursor:pointer}
 #activeName[data-profile-user-id]:not([data-profile-user-id=""]):active{opacity:.75}
 @media(max-width:760px){.public-profile-banner{height:160px}.public-profile-identity{padding:0 16px}.public-profile-actions{padding:16px}.public-profile-avatar{width:92px;height:92px;margin-top:-46px}}
+
+.profile-image-pickers{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.profile-image-pickers input[type=file]{display:block;width:100%;max-width:100%;margin-top:8px;color:var(--muted);font:inherit;font-size:12px}
+.profile-image-pickers input[type=file]::file-selector-button{border:1px solid #3b3b43;border-radius:8px;background:#25252b;color:#f2f2f4;padding:8px 10px;margin-right:8px}
+.own-profile-bio{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+@media(max-width:480px){.profile-image-pickers{grid-template-columns:1fr}}
 /* Public user profiles */
 .public-profile-view{padding-bottom:28px}
 .public-profile-banner{height:190px;background:#202126 center/cover no-repeat;border-radius:0 0 16px 16px}
