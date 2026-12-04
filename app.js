@@ -725,19 +725,14 @@ async function renderSection(section) {
     view.innerHTML = sectionShell("PROFILE / EDIT","Edit profile","",`
       <div class="edit-channel">
         <div class="edit-channel-hero">
-          <div class="edit-channel-banner" style="${bannerStyle}">
-            <label class="edit-channel-banner-camera" title="Change banner photo" aria-label="Change banner photo">
-              <svg class="ico"><use href="#i-image"/></svg>
-              <input id="profileBannerFile" type="file" accept="image/*">
-            </label>
-          </div>
-          <div class="edit-channel-avatar-wrap">
-            <div class="edit-channel-avatar">${avatar}</div>
-            <label class="edit-channel-avatar-camera" title="Change profile photo" aria-label="Change profile photo">
-              <svg class="ico"><use href="#i-image"/></svg>
-              <input id="profileAvatarFile" type="file" accept="image/*">
-            </label>
-          </div>
+          <label class="edit-channel-banner" style="${bannerStyle}" title="Change banner photo">
+            <input id="profileBannerFile" type="file" accept="image/*">
+          </label>
+          <button class="edit-channel-close" type="button" data-open-section="profile" aria-label="Close edit profile">×</button>
+          <label class="edit-channel-avatar-wrap" title="Change profile photo" aria-label="Change profile photo">
+            <span class="edit-channel-avatar">${avatar}</span>
+            <input id="profileAvatarFile" type="file" accept="image/*">
+          </label>
         </div>
         <div class="edit-channel-fields">
           <div class="edit-channel-row">
