@@ -840,6 +840,7 @@ async function searchPeople() {
 async function showPublicProfile(userId) {
   const target = $("publicProfileView");
   if (!target) return;
+  target.innerHTML = '<div class="profile-skeleton" aria-label="Loading profile"><div class="skeleton-banner"></div><div class="skeleton-profile-body"><div class="skeleton-avatar"></div><div class="skeleton-status"></div><div class="skeleton-line skeleton-name"></div><div class="skeleton-line skeleton-handle"></div><div class="skeleton-line skeleton-bio"></div><div class="skeleton-line skeleton-bio short"></div><div class="skeleton-line skeleton-mutual"></div></div><div class="skeleton-actions"><div class="skeleton-button"></div><div class="skeleton-button small"></div></div></div>';
   const {data:person,error} = await supabase.from("profiles").select("id,username,display_name,avatar_url,banner_url,bio,status_text").eq("id",userId).maybeSingle();
   if (error || !person) { target.textContent = "Profile not found."; return; }
   const pair = pairFor(person.id);
@@ -855,11 +856,12 @@ async function showPublicProfile(userId) {
   if (accepted) { action = "message"; label = "Message"; }
   else if (relation?.requested_by === currentUser.id) { action = "cancel"; label = "Request sent"; }
   else if (relation?.status === "pending") { action = "accept"; label = "Approve request"; }
-  target.innerHTML = '<div class="public-profile-banner" '+banner+'></div><div class="public-profile-identity"><div class="public-profile-avatar">'+photo+'</div>'+(person.status_text?'<div class="public-profile-status">'+escapeHtml(person.status_text)+'</div>':'<div class="public-profile-status public-profile-status-empty">＋ Add a status</div>')+'<h1>'+escapeHtml(name)+'</h1><div class="public-profile-handle">@'+escapeHtml(person.username)+'</div><p class="public-profile-bio">'+escapeHtml(person.bio||"")+'</p><button class="mutual-friends-link" type="button" data-open-mutual="'+person.id+'">'+((mutuals||[]).length)+' mutual friends</button></div><div class="public-profile-actions"><button class="public-profile-primary" data-friend-action="'+action+'" data-user-id="'+person.id+'" '+(relation?.id?'data-friendship-id="'+relation.id+'"':'')+'>'+label+'</button>'+(accepted?'<button class="public-profile-remove" title="Remove friend" aria-label="Remove friend" data-friend-action="remove" data-user-id="'+person.id+'" data-friendship-id="'+relation.id+'">×</button>':'')+'</div>';
+  target.innerHTML = '<div class="public-profile-banner" '+banner+'></div><div class="public-profile-identity"><div class="public-profile-avatar">'+photo+'</div>'+(person.status_text?'<div class="public-profile-status"><span class="public-profile-status-plus" aria-hidden="true">＋</span><span>'+escapeHtml(person.status_text)+'</span></div>':'')+'<h1>'+escapeHtml(name)+'</h1><div class="public-profile-handle">@'+escapeHtml(person.username)+'</div><p class="public-profile-bio">'+escapeHtml(person.bio||"")+'</p><button class="mutual-friends-link" type="button" data-open-mutual="'+person.id+'">'+((mutuals||[]).length)+' mutual friends</button></div><div class="public-profile-actions"><button class="public-profile-primary" data-friend-action="'+action+'" data-user-id="'+person.id+'" '+(relation?.id?'data-friendship-id="'+relation.id+'"':'')+'>'+label+'</button>'+(accepted?'<button class="public-profile-remove" title="Remove friend" aria-label="Remove friend" data-friend-action="remove" data-user-id="'+person.id+'" data-friendship-id="'+relation.id+'">×</button>':'')+'</div>';
 }
 async function loadMutualFriends(userId) {
   const target=$("mutualFriendsView");
   if(!target||!userId)return;
+  target.innerHTML = '<div class="mutual-skeleton" aria-label="Loading mutual friends">'+Array.from({length:5},()=>'<div class="mutual-skeleton-row"><span></span><div><i></i><i></i></div></div>').join("")+'</div>';
   const {data,error}=await supabase.rpc("get_mutual_friends",{target_user:userId});
   if(error){target.textContent="Could not load mutual friends: "+error.message;return;}
   const people=data||[];
