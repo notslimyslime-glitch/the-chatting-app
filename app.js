@@ -590,7 +590,8 @@ function switchSection(section) {
   renderSection(section);
 }
 function sectionShell(kicker,title,description,content) {
-  return '<div class="section-heading"><div><div class="section-kicker">'+kicker+'</div><h1>'+title+'</h1><p>'+description+'</p></div></div>'+content;
+  const backTarget = kicker.includes("PROFILE") ? "profile" : "chats";
+  return '<div class="compact-section-top"><button class="compact-back" type="button" data-open-section="'+backTarget+'" aria-label="Back"><svg class="ico"><use href="#i-arrow-left"/></svg></button><strong>'+title+'</strong><span></span></div><div class="compact-shell-content">'+content+'</div>';
 }
 function renderSection(section) {
   const view = $("sectionView");
