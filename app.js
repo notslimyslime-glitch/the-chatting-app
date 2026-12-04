@@ -642,10 +642,6 @@ async function renderSection(section) {
   const view = $("sectionView");
   if (!view) return;
   if (section === "settings") {
-    const theme = localStorage.getItem("cc-theme") || "dark";
-    const savedAccent = localStorage.getItem("cc-accent");
-    const accent = !savedAccent || ["#9ab4a8","#8fa99f","#d5e4dc"].includes(savedAccent.toLowerCase()) ? "#d1d1d4" : savedAccent;
-    const density = localStorage.getItem("cc-density") || "comfortable";
     const theme=localStorage.getItem("cc-theme")||"dark";
     const accent=localStorage.getItem("cc-accent")||"#d1d1d4";
     const bubbleColor=localStorage.getItem("cc-bubble-color")||"";
