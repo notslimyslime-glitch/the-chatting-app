@@ -566,6 +566,9 @@ body{height:100dvh;overflow:hidden}
 .compact-notification-content{padding:5px 16px}
 }
 
+/* Search has no back button, so its title must use the full header width */
+.search-section-top{display:flex!important;align-items:center;justify-content:flex-start!important;grid-template-columns:none!important;padding:0 18px!important}
+.search-section-top strong{display:block;flex:1;min-width:0;white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important;text-align:left;font-size:16px}
 /* Shared compact header for every secondary tab */
 .compact-shell-content{padding:16px}
 .compact-shell-content>.section-card{margin-top:0}
