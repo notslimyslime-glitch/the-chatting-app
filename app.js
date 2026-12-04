@@ -716,25 +716,44 @@ async function renderSection(section) {
   } else if (section === "edit-profile") {
     const name = currentProfile?.display_name || currentProfile?.username || "";
     const username = currentProfile?.username || "";
-    view.innerHTML = sectionShell("PROFILE / EDIT","Edit Profile","Update how people see you on Chit Chat.",`
-      <div class="section-card">
-        <div class="profile-edit-preview"><div class="avatar profile-large">${currentProfile?.avatar_url ? '<img src="' + escapeHtml(currentProfile.avatar_url) + '" alt="Profile photo">' : escapeHtml(initials(name))}</div><div><strong>${escapeHtml(name)}</strong><small>@${escapeHtml(username)}</small></div></div>
-        <div class="profile-image-pickers">
-          <label class="section-field">Profile photo<input id="profileAvatarFile" type="file" accept="image/*"></label>
-          <label class="section-field">Profile banner image<input id="profileBannerFile" type="file" accept="image/*"></label>
-        </div>
-        <div class="banner-editor">
-          <p class="section-note">Choose a banner photo, then crop it before saving.</p>
-          <div class="banner-color-row">
-            <label class="section-field">Solid banner colour<input id="profileBannerColor" type="color" value="${escapeHtml(currentProfile?.banner_color || "#24242a")}"></label>
-            <button class="section-btn secondary" id="useSolidBanner" type="button">Use solid colour</button>
+    const avatar = currentProfile?.avatar_url
+      ? '<img src="' + escapeHtml(currentProfile.avatar_url) + '" alt="Profile photo">'
+      : escapeHtml(initials(name));
+    const bannerStyle = currentProfile?.banner_url
+      ? 'background-image:url("' + escapeHtml(currentProfile.banner_url) + '")'
+      : 'background-color:' + escapeHtml(currentProfile?.banner_color || "#24242a");
+    view.innerHTML = sectionShell("PROFILE / EDIT","Edit profile","",`
+      <div class="edit-channel">
+        <div class="edit-channel-hero">
+          <div class="edit-channel-banner" style="${bannerStyle}">
+            <label class="edit-channel-banner-camera" title="Change banner photo" aria-label="Change banner photo">
+              <svg class="ico"><use href="#i-image"/></svg>
+              <input id="profileBannerFile" type="file" accept="image/*">
+            </label>
           </div>
-          <button class="section-btn secondary banner-reset" id="useProfileAmbient" type="button">Use my profile photo's colour</button>
+          <div class="edit-channel-avatar-wrap">
+            <div class="edit-channel-avatar">${avatar}</div>
+            <label class="edit-channel-avatar-camera" title="Change profile photo" aria-label="Change profile photo">
+              <svg class="ico"><use href="#i-image"/></svg>
+              <input id="profileAvatarFile" type="file" accept="image/*">
+            </label>
+          </div>
         </div>
-        <label class="section-field">Display name<input id="profileDisplayName" aria-label="Display name" value="${escapeHtml(name)}" maxlength="40" placeholder="Your display name"></label>
-        <label class="section-field">Bio<textarea id="profileBio" maxlength="160" placeholder="A little about you">${escapeHtml(currentProfile?.bio||"")}</textarea></label>
-        <div class="section-note">Choose photos from your gallery. Images must be under 10 MB. Your bio is visible on your profile.</div>
-        <button class="section-btn" id="saveProfileName" style="margin-top:15px">Save changes</button>
+        <div class="edit-channel-fields">
+          <div class="edit-channel-row">
+            <label for="profileDisplayName"><strong>Name</strong><input id="profileDisplayName" value="${escapeHtml(name)}" maxlength="40" placeholder="Your display name"></label>
+          </div>
+          <div class="edit-channel-row">
+            <div class="edit-channel-readonly"><strong>Handle</strong><span>@${escapeHtml(username)}</span></div>
+          </div>
+          <div class="edit-channel-row edit-channel-bio">
+            <label for="profileBio"><strong>Bio</strong><textarea id="profileBio" maxlength="160" placeholder="A little about you">${escapeHtml(currentProfile?.bio||"")}</textarea></label>
+          </div>
+        </div>
+        <div class="edit-channel-footer">
+          <p>Changes to your name, bio and photos appear on your Chit Chat profile.</p>
+          <button class="section-btn" id="saveProfileName" type="button">Save changes</button>
+        </div>
       </div>`);
   }
 }
