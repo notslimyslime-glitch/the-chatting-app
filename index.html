@@ -359,7 +359,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 
 /* Chit Chat visual system: Instagram inbox / WhatsApp chat / Discord spaces */
 :root{color-scheme:dark;--bg:#050506;--panel:#0b0b0d;--panel2:#141417;--line:#252529;--muted:#99999f;--text:#f3f3f5;--accent:#d4d4d8;--accent2:#d4d4d8}
-body{background:var(--bg);color:var(--text);font-family:Inter,"Segoe UI",system-ui,sans-serif}
+body{background:var(--bg);color:var(--text);font-family:var(--cc-font,Inter,"Segoe UI",system-ui,sans-serif)}
 .app{background:#050506}
 .rail,.sidebar,.details,.topbar{background:#09090b;border-color:#242428}
 .railbtn.active,.railbtn:hover{background:#202024;color:#f5f5f6}
@@ -390,7 +390,7 @@ body{background:var(--bg);color:var(--text);font-family:Inter,"Segoe UI",system-
 .messages{background-color:#08090b;background-image:radial-gradient(circle at 12px 12px,#ffffff09 1px,transparent 1.5px),radial-gradient(circle at 42px 42px,#ffffff07 1px,transparent 1.5px),linear-gradient(135deg,transparent 48%,#ffffff04 49%,#ffffff04 50%,transparent 51%);background-size:64px 64px,64px 64px,34px 34px}
 .msg .avatar{border-radius:50%;overflow:hidden}
 .bubble{background:#1b1b20;border:1px solid #29292f;border-radius:17px 17px 17px 5px;color:#f0f0f2}
-.mine .bubble{background:#303036;border-color:#3c3c43;border-radius:17px 17px 5px 17px;color:#fff}
+.mine .bubble{background:var(--mine-bubble,#303036);border-color:#3c3c43;border-radius:17px 17px 5px 17px;color:#fff}
 .bubble .stamp{color:#a5a5ad}
 .mine .bubble .stamp{color:#c8c8ce}
 .composerwrap{background:#08090b}
@@ -656,3 +656,26 @@ body{height:100dvh;overflow:hidden}
 <section class="messages" id="messages"><div class="empty"><div class="big">✉</div><strong>Select a conversation</strong><p>Your messages will appear here.</p></div></section>
 <div class="composerwrap" id="composerwrap"><div class="reply-preview" id="replyPreview" hidden><div><small>Replying to</small><strong id="replyPreviewText"></strong></div><button id="cancelReplyButton" type="button" aria-label="Cancel reply">×</button></div><div class="attachbar"><input hidden id="photo" type="file" accept="image/*,video/*"></div><form class="composer" id="sendform"><button class="composer-camera" type="button" title="Attach photo or video" aria-label="Attach photo or video" onclick="document.getElementById('photo').click()"><svg class="ico"><use href="#i-image"/></svg></button><input id="messageInput" autocomplete="off" placeholder="Type a message"><button class="send" aria-label="Send message"><svg class="ico"><use href="#i-send"/></svg></button></form><div class="hint">Enter to send · Your messages are synced across your conversations</div></div><section class="section-view" id="sectionView" hidden></section></main><aside class="details" aria-label="Conversation details"><div class="details-head"><span>Conversation</span><svg class="ico"><use href="#i-more"/></svg></div><div class="details-person"><div class="avatar">c.</div><strong id="detailName">Select a conversation</strong><small id="detailStatus">Open a chat to see details</small></div><div class="details-section"><h3>About</h3><div class="details-note">A little space for the people and conversations that make your day.</div></div><div class="details-section"><h3>Shared content</h3><div class="shared-row"><span class="shared-thumb"><svg class="ico"><use href="#i-image"/></svg></span><span>Photos and videos</span></div><div class="shared-row"><span class="shared-thumb"><svg class="ico"><use href="#i-sticker"/></svg></span><span>Stickers</span></div></div><div class="details-section"><h3>Privacy</h3><div class="details-note">Only people in this conversation can see its messages.</div></div></aside><nav class="mobile-nav" id="mobileNav" aria-label="Main navigation"><button class="active" data-section="chats" aria-label="Chats"><svg class="ico"><use href="#i-chat"/></svg><span>Chats</span></button><button data-section="search-people" aria-label="Search people"><svg class="ico"><use href="#i-search"/></svg><span>Search</span></button><button data-section="profile" aria-label="Profile"><svg class="ico"><use href="#i-user"/></svg><span>Profile</span></button></nav></div><div class="story-viewer" id="storyViewer" hidden><div class="story-viewer-card"><button class="story-close" id="storyClose" aria-label="Close story">×</button><div class="story-viewer-user" id="storyViewerUser"></div><div class="story-viewer-body" id="storyViewerBody"></div><div class="story-viewer-actions" id="storyViewerActions"></div></div></div><div class="toast" id="toast"></div>
 <script type="module" src="./app.js"></script></body></html>
+<style>
+.appearance-card{margin-bottom:12px}
+.appearance-card .section-kicker{margin-bottom:8px}
+.appearance-card .setting-row{min-height:58px;gap:14px}
+.appearance-card .setting-row>div{min-width:0;flex:1}
+.appearance-card .setting-row select{max-width:48%;min-width:125px}
+.appearance-card input[type=color]{width:46px;height:38px;padding:3px;border:1px solid #45454d;border-radius:9px;background:#111}
+.appearance-status{display:inline-block;margin:10px 0 0 12px;color:#a9c7b7;font-size:12px}
+body[data-bubbles="crisp"] .bubble{border-radius:7px!important}
+body[data-bubbles="round"] .bubble{border-radius:24px!important}
+body[data-text-size="small"] .bubble{font-size:12px}
+body[data-text-size="normal"] .bubble{font-size:14px}
+body[data-text-size="large"] .bubble{font-size:17px}
+body[data-icon-style="minimal"] .mobile-nav .ico{stroke-width:1.25}
+body[data-icon-style="solid"] .mobile-nav .ico{stroke-width:2.5}
+.theme-light .messages{background-color:#e8eee9;color:#1b241e}
+.theme-light .bubble{background:#fff;color:#18221c;border-color:#d3ddd6}
+.theme-light .mine .bubble{background:var(--mine-bubble,#dce8e0);color:#152019}
+.theme-light .mobile-nav{background:#f8fbf8;border-color:#d0dad3}
+.theme-light .mobile-nav button{color:#59665e}
+.theme-light .mobile-nav button.active{color:var(--accent);background:#e5ece7}
+.theme-custom body{background:var(--bg)}
+</style>
