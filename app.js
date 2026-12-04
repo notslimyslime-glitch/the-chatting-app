@@ -669,6 +669,7 @@ async function renderSection(section) {
         <div class="profile-edit-preview"><div class="avatar profile-large">${currentProfile?.avatar_url ? '<img src="' + escapeHtml(currentProfile.avatar_url) + '" alt="Profile photo">' : escapeHtml(initials(name))}</div><div><strong>${escapeHtml(name)}</strong><small>@${escapeHtml(username)}</small></div></div>
         <label class="section-field">Display name<input id="profileDisplayName" aria-label="Display name" value="${escapeHtml(name)}" maxlength="40" placeholder="Your display name"></label>
         <label class="section-field">Bio<textarea id="profileBio" maxlength="160" placeholder="A little about you">${escapeHtml(currentProfile?.bio||"")}</textarea></label>
+        <label class="section-field">Status bubble<input id="profileStatusText" maxlength="50" value="${escapeHtml(currentProfile?.status_text||"")}" placeholder="🌙 What are you up to?"><small class="section-note">Visible to everyone · 50 characters max</small></label>
         <label class="section-field">Banner image URL<input id="profileBannerUrl" value="${escapeHtml(currentProfile?.banner_url||"")}" placeholder="https://…"></label>
         <div class="section-note">Your username stays the same. Bio and banner appear on your public profile.</div>
         <button class="section-btn" id="saveProfileName" style="margin-top:15px">Save changes</button>
@@ -839,7 +840,7 @@ async function searchPeople() {
 async function showPublicProfile(userId) {
   const target = $("publicProfileView");
   if (!target) return;
-  const {data:person,error} = await supabase.from("profiles").select("id,username,display_name,avatar_url,banner_url,bio").eq("id",userId).maybeSingle();
+  const {data:person,error} = await supabase.from("profiles").select("id,username,display_name,avatar_url,banner_url,bio,status_text").eq("id",userId).maybeSingle();
   if (error || !person) { target.textContent = "Profile not found."; return; }
   const pair = pairFor(person.id);
   const {data:relation,error:relationError} = await supabase.from("friendships").select("*").eq("user_a",pair[0]).eq("user_b",pair[1]).maybeSingle();
@@ -854,7 +855,7 @@ async function showPublicProfile(userId) {
   if (accepted) { action = "message"; label = "Message"; }
   else if (relation?.requested_by === currentUser.id) { action = "cancel"; label = "Request sent"; }
   else if (relation?.status === "pending") { action = "accept"; label = "Approve request"; }
-  target.innerHTML = '<div class="public-profile-banner" '+banner+'></div><div class="public-profile-identity"><div class="public-profile-avatar">'+photo+'</div><h1>'+escapeHtml(name)+'</h1><div class="public-profile-handle">@'+escapeHtml(person.username)+'</div><p class="public-profile-bio">'+escapeHtml(person.bio||"")+'</p><button class="mutual-friends-link" type="button" data-open-mutual="'+person.id+'">'+((mutuals||[]).length)+' mutual friends</button></div><div class="public-profile-actions"><button class="public-profile-primary" data-friend-action="'+action+'" data-user-id="'+person.id+'" '+(relation?.id?'data-friendship-id="'+relation.id+'"':'')+'>'+label+'</button>'+(accepted?'<button class="public-profile-remove" title="Remove friend" aria-label="Remove friend" data-friend-action="remove" data-user-id="'+person.id+'" data-friendship-id="'+relation.id+'">×</button>':'')+'</div>';
+  target.innerHTML = '<div class="public-profile-banner" '+banner+'></div><div class="public-profile-identity"><div class="public-profile-avatar">'+photo+'</div>'+(person.status_text?'<div class="public-profile-status">'+escapeHtml(person.status_text)+'</div>':'<div class="public-profile-status public-profile-status-empty">＋ Add a status</div>')+'<h1>'+escapeHtml(name)+'</h1><div class="public-profile-handle">@'+escapeHtml(person.username)+'</div><p class="public-profile-bio">'+escapeHtml(person.bio||"")+'</p><button class="mutual-friends-link" type="button" data-open-mutual="'+person.id+'">'+((mutuals||[]).length)+' mutual friends</button></div><div class="public-profile-actions"><button class="public-profile-primary" data-friend-action="'+action+'" data-user-id="'+person.id+'" '+(relation?.id?'data-friendship-id="'+relation.id+'"':'')+'>'+label+'</button>'+(accepted?'<button class="public-profile-remove" title="Remove friend" aria-label="Remove friend" data-friend-action="remove" data-user-id="'+person.id+'" data-friendship-id="'+relation.id+'">×</button>':'')+'</div>';
 }
 async function loadMutualFriends(userId) {
   const target=$("mutualFriendsView");
@@ -1007,10 +1008,11 @@ async function boot() {
       const display_name = $("profileDisplayName").value.trim().slice(0,40);
       if (!display_name) return notice("Enter a display name first.");
       const bio = $("profileBio")?.value.trim().slice(0,160) || "";
+      const status_text = $("profileStatusText")?.value.trim().slice(0,50) || "";
       const banner_url = $("profileBannerUrl")?.value.trim() || null;
-      const {error} = await supabase.from("profiles").update({display_name,bio,banner_url}).eq("id",currentUser.id);
+      const {error} = await supabase.from("profiles").update({display_name,bio,banner_url,status_text}).eq("id",currentUser.id);
       if (error) return notice(error.message);
-      Object.assign(currentProfile,{display_name,bio,banner_url});
+      Object.assign(currentProfile,{display_name,bio,banner_url,status_text});
       renderProfile(); renderSection("profile"); notice("Profile updated.");
     }
     const storyButton = event.target.closest("[data-open-story]");
