@@ -505,145 +505,48 @@ async function loadStories() {
   const rail = $("storyRail");
   if (!rail || !currentUser) return;
   const {data,error} = await supabase.from("stories")
-    .select("id,user_id,body,background,kind,song_title,song_artist,song_artwork,song_preview_url,song_start,created_at,expires_at")
+    .select("id,user_id,body,background,created_at,expires_at")
     .gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(60);
-  if (error) {
-    rail.innerHTML = '<div class="story-loading">Notes need the latest database update.</div>';
-    console.warn("Notes unavailable:",error.message);
-    return;
-  }
-  activeStories = data || [];
-  const ids = [...new Set(activeStories.map(note=>note.user_id))];
-  const {data:people} = ids.length ? await supabase.from("profiles").select("id,username,display_name,avatar_url").in("id",ids) : {data:[]};
-  const byId = Object.fromEntries((people||[]).map(person=>[person.id,person]));
-  rail.innerHTML = "";
-  const add = document.createElement("button");
-  add.className = "story-add"; add.type = "button";
-  add.innerHTML = '<span class="story-ring add-ring">+</span><small>Your note</small>';
-  add.addEventListener("click",openNoteComposer);
-  rail.appendChild(add);
-  const grouped = new Map();
-  for (const note of activeStories) if (!grouped.has(note.user_id)) grouped.set(note.user_id,note);
-  for (const [userId,note] of grouped) {
-    const person = byId[userId] || {};
-    const name = person.display_name || person.username || "Member";
-    const button = document.createElement("button");
-    button.className = "story-item"; button.type = "button";
-    const ring = document.createElement("span"); ring.className = "story-ring";
-    if (note.kind === "song" && note.song_artwork) {
-      const cover = document.createElement("img"); cover.src=note.song_artwork; cover.alt="";
-      cover.style.cssText="width:100%;height:100%;object-fit:cover;border-radius:50%";
-      ring.appendChild(cover);
-    } else if (person.avatar_url) {
-      const photo = document.createElement("img"); photo.src=person.avatar_url; photo.alt="";
-      photo.style.cssText="width:100%;height:100%;object-fit:cover;border-radius:50%";
-      ring.appendChild(photo);
-    } else ring.textContent = initials(name);
-    const label = document.createElement("small"); label.textContent = userId===currentUser.id ? "You" : name.split(" ")[0];
-    button.append(ring,label);
-    button.addEventListener("click",()=>viewStory(note,byId));
-    rail.appendChild(button);
+  if (error) { rail.innerHTML='<div class="story-loading">Could not load updates.</div>'; console.warn("Updates unavailable:",error.message); return; }
+  activeStories=data||[];
+  const ids=[...new Set(activeStories.map(item=>item.user_id))];
+  const {data:people}=ids.length?await supabase.from("profiles").select("id,username,display_name,avatar_url").in("id",ids):{data:[]};
+  const byId=Object.fromEntries((people||[]).map(person=>[person.id,person]));
+  rail.innerHTML="";
+  const add=document.createElement("button");add.className="story-add";add.type="button";
+  add.innerHTML='<span class="story-ring add-ring">+</span><small>Your story</small>';
+  add.addEventListener("click",createStory);rail.appendChild(add);
+  const grouped=new Map();
+  for(const story of activeStories)if(!grouped.has(story.user_id))grouped.set(story.user_id,story);
+  for(const [userId,story] of grouped){
+    const person=byId[userId]||{},name=person.display_name||person.username||"Member";
+    const button=document.createElement("button");button.className="story-item";button.type="button";
+    const ring=document.createElement("span");ring.className="story-ring";
+    if(person.avatar_url){const photo=document.createElement("img");photo.src=person.avatar_url;photo.alt="";photo.style.cssText="width:100%;height:100%;object-fit:cover;border-radius:50%";ring.appendChild(photo);}
+    else ring.textContent=initials(name);
+    const label=document.createElement("small");label.textContent=userId===currentUser.id?"You":name.split(" ")[0];
+    button.append(ring,label);button.addEventListener("click",()=>viewStory(story,byId));rail.appendChild(button);
   }
 }
-function openNoteComposer() {
-  const overlay=document.createElement("div");
-  overlay.className="note-compose-overlay";
-  overlay.innerHTML='<div class="note-compose"><button class="note-compose-close" type="button" aria-label="Close">×</button><h2>New note</h2><p>What do you want to share?</p><button class="note-choice" data-note-kind="text"><span>✎</span><span><strong>Text note</strong><small>Share a quick thought</small></span></button><button class="note-choice" data-note-kind="song"><span>♫</span><span><strong>Song note</strong><small>Share a song you love</small></span></button></div>';
-  document.body.appendChild(overlay);
-  overlay.querySelector(".note-compose-close").onclick=()=>overlay.remove();
-  overlay.addEventListener("click",e=>{if(e.target===overlay)overlay.remove();});
-  overlay.querySelectorAll("[data-note-kind]").forEach(btn=>btn.onclick=()=>{const kind=btn.dataset.noteKind;overlay.remove();kind==="text"?createTextNote():openSongBrowser();});
-}
-async function saveNote(payload) {
-  const {error}=await supabase.from("stories").insert({user_id:currentUser.id,background:"midnight",...payload});
-  if(error)return notice(error.message||"Couldn't post note.");
-  await loadStories();
-  notice("Note shared for 24 hours.");
-}
-async function createTextNote() {
-  const body=prompt("Write a note (up to 240 characters):");
+async function createStory() {
+  const body=prompt("Share a short update (up to 240 characters):");
   if(!body?.trim())return;
-  await saveNote({kind:"text",body:body.trim().slice(0,240)});
+  const backgrounds=["sage","moss","clay","ocean","plum"];
+  const background=backgrounds[Math.floor(Math.random()*backgrounds.length)];
+  const {error}=await supabase.from("stories").insert({user_id:currentUser.id,body:body.trim().slice(0,240),background});
+  if(error)return notice(error.message||"Couldn't post story.");
+  await loadStories();notice("Your story is live for 24 hours.");
 }
-function openSongBrowser() {
-  const overlay=document.createElement("div");
-  overlay.className="note-compose-overlay";
-  overlay.innerHTML='<div class="song-browser"><div class="song-browser-head"><button class="note-compose-close" type="button" aria-label="Back">‹</button><strong>Choose a song</strong></div><input class="song-search" type="search" placeholder="Search songs or artists"><div class="song-results"><div class="song-empty">Search the music catalogue</div></div></div>';
-  document.body.appendChild(overlay);
-  const search=overlay.querySelector(".song-search"),results=overlay.querySelector(".song-results");
-  overlay.querySelector(".note-compose-close").onclick=()=>overlay.remove();
-  let timer;
-  search.addEventListener("input",()=>{
-    clearTimeout(timer);
-    const term=search.value.trim();
-    if(term.length<2){results.innerHTML='<div class="song-empty">Type at least 2 characters</div>';return;}
-    results.innerHTML='<div class="song-empty">Searching…</div>';
-    timer=setTimeout(async()=>{
-      try{
-        const response=await fetch("https://itunes.apple.com/search?"+new URLSearchParams({term,entity:"song",limit:"25",country:"IN"}));
-        const data=await response.json();
-        results.innerHTML="";
-        const tracks=(data.results||[]).filter(track=>track.previewUrl);
-        if(!tracks.length){results.innerHTML='<div class="song-empty">No playable previews found. Try another search.</div>';return;}
-        tracks.forEach(track=>{
-          const row=document.createElement("button");row.className="song-result";row.type="button";
-          const cover=document.createElement("img");cover.src=track.artworkUrl100||"";cover.alt="";
-          const copy=document.createElement("span");copy.innerHTML="<strong></strong><small></small>";
-          copy.querySelector("strong").textContent=track.trackName;
-          copy.querySelector("small").textContent=track.artistName+" · Preview";
-          const play=document.createElement("span");play.className="song-result-play";play.textContent="▶";
-          row.append(cover,copy,play);row.onclick=()=>chooseSong(track,overlay);results.appendChild(row);
-        });
-      }catch{results.innerHTML='<div class="song-empty">Could not load songs. Check your connection.</div>';}
-    },280);
-  });
-  search.focus();
-}
-function chooseSong(track,previousOverlay) {
-  previousOverlay.remove();
-  const overlay=document.createElement("div");overlay.className="note-compose-overlay";
-  overlay.innerHTML='<div class="song-editor"><button class="note-compose-close" type="button" aria-label="Back">‹</button><h2>Song note</h2><div class="song-selected"><img alt=""><div><strong></strong><small></small></div></div><label class="song-caption-label">Add a message (optional)<input class="song-caption" maxlength="100" placeholder="This song is a mood…"></label><label class="song-trim-label">Choose preview section <span class="song-trim-time">0:00</span></label><input class="song-trim" type="range" min="0" max="20" value="0"><audio class="song-audio" controls></audio><button class="note-share" type="button">Share note</button></div>';
-  document.body.appendChild(overlay);
-  const audio=overlay.querySelector("audio"),slider=overlay.querySelector(".song-trim");
-  const startLabel=overlay.querySelector(".song-trim-time");
-  overlay.querySelector(".note-compose-close").onclick=()=>{audio.pause();overlay.remove();};
-  const img=overlay.querySelector("img");img.src=track.artworkUrl100||"";
-  overlay.querySelector(".song-selected strong").textContent=track.trackName;
-  overlay.querySelector(".song-selected small").textContent=track.artistName;
-  audio.src=track.previewUrl;
-  audio.addEventListener("loadedmetadata",()=>{slider.max=Math.max(0,Math.floor(audio.duration-10));});
-  slider.addEventListener("input",()=>{startLabel.textContent="0:"+String(slider.value).padStart(2,"0");audio.currentTime=Number(slider.value);});
-  audio.addEventListener("timeupdate",()=>{if(audio.currentTime>=Number(slider.value)+10)audio.pause();});
-  overlay.querySelector(".note-share").onclick=async()=>{
-    const start=Number(slider.value),caption=overlay.querySelector(".song-caption").value.trim();
-    audio.pause();overlay.remove();
-    await saveNote({kind:"song",body:caption,song_title:track.trackName,song_artist:track.artistName,song_artwork:track.artworkUrl100||track.artworkUrl60||"",song_preview_url:track.previewUrl,song_start:start});
-  };
-}
-function viewStory(note,peopleById={}) {
-  const person=peopleById[note.user_id]||{};
-  $("storyViewerUser").textContent=(person.display_name||person.username||"Member")+" · "+new Date(note.created_at).toLocaleString([],{hour:"2-digit",minute:"2-digit",month:"short",day:"numeric"});
-  const body=$("storyViewerBody");body.innerHTML="";
-  const card=$("storyViewer").querySelector(".story-viewer-card");card.dataset.bg="midnight";
-  if(note.kind==="song"&&note.song_preview_url){
-    const cover=document.createElement("img");cover.className="note-song-cover";cover.src=note.song_artwork||"";cover.alt="Album artwork";
-    const title=document.createElement("strong");title.className="note-song-title";title.textContent=note.song_title||"Unknown song";
-    const artist=document.createElement("span");artist.className="note-song-artist";artist.textContent=note.song_artist||"";
-    body.append(cover,title,artist);
-    if(note.body){const caption=document.createElement("p");caption.className="note-song-caption";caption.textContent=note.body;body.appendChild(caption);}
-    const play=document.createElement("button");play.className="note-song-play";play.textContent="▶  Play song";
-    const audio=new Audio(note.song_preview_url);audio.preload="none";
-    let stopped=false;
-    play.onclick=async()=>{if(!stopped){audio.currentTime=Number(note.song_start)||0;try{await audio.play();play.textContent="Ⅱ  Pause";stopped=true;}catch{notice("Song preview couldn't play.");}}else{audio.pause();play.textContent="▶  Play song";stopped=false;}};
-    audio.addEventListener("timeupdate",()=>{if(audio.currentTime>=(Number(note.song_start)||0)+10){audio.pause();play.textContent="▶  Play again";stopped=false;}});
-    body.appendChild(play);
-    audio.play().then(()=>{play.textContent="Ⅱ  Pause";stopped=true;}).catch(()=>{play.textContent="▶  Play song";});
-  }else body.textContent=note.body||"";
+function viewStory(story,peopleById={}) {
+  const person=peopleById[story.user_id]||{};
+  $("storyViewerUser").textContent=(person.display_name||person.username||"Member")+" · "+new Date(story.created_at).toLocaleString([],{hour:"2-digit",minute:"2-digit",month:"short",day:"numeric"});
+  $("storyViewerBody").textContent=story.body||"";
+  $("storyViewer").querySelector(".story-viewer-card").dataset.bg=story.background||"sage";
   const actions=$("storyViewerActions");actions.innerHTML="";
   const expires=document.createElement("span");expires.textContent="Disappears after 24 hours";actions.appendChild(expires);
-  if(note.user_id===currentUser.id){
-    const remove=document.createElement("button");remove.type="button";remove.textContent="Delete note";
-    remove.addEventListener("click",async()=>{const result=await supabase.from("stories").delete().eq("id",note.id);if(result.error)return notice(result.error.message);closeStoryViewer();await loadStories();notice("Note deleted.");});
+  if(story.user_id===currentUser.id){
+    const remove=document.createElement("button");remove.type="button";remove.textContent="Delete story";
+    remove.addEventListener("click",async()=>{const result=await supabase.from("stories").delete().eq("id",story.id);if(result.error)return notice(result.error.message);closeStoryViewer();await loadStories();notice("Story deleted.");});
     actions.appendChild(remove);
   }
   $("storyViewer").hidden=false;
@@ -1232,7 +1135,7 @@ async function boot() {
     }
     
     if (event.target.id === "friendSearchButton") searchFriends();
-    if (event.target.id === "sectionAddStory") openNoteComposer();
+    if (event.target.id === "sectionAddStory") createStory();
     if (event.target.id === "resetAppearance") {
       if(!confirm("Reset all appearance settings to their defaults? This also clears conversation-specific wallpapers.")) return;
       const keys=["cc-theme","cc-accent","cc-density","cc-bubbles","cc-text-size","cc-reduce-motion","cc-font","cc-icon-style","cc-nav-order","cc-custom-bg","cc-bubble-color","cc-wallpaper","cc-chat-wallpapers"];
@@ -1363,7 +1266,7 @@ async function boot() {
       el.style.display = button.dataset.filter==="groups" && row?.conversations.type!=="group" ? "none" : "flex";
     });
   });
-  $("addStoryButton").addEventListener("click",openNoteComposer);
+  $("addStoryButton").addEventListener("click",createStory);
   $("storyClose").addEventListener("click",closeStoryViewer);
   $("storyViewer").addEventListener("click",event=>{if(event.target.id==="storyViewer")closeStoryViewer();});
   $("mobileBackButton")?.addEventListener("click", () => $("appRoot").classList.remove("show-chat"));
