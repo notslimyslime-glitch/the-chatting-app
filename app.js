@@ -577,7 +577,7 @@ function applyAppearance(settings = {}) {
 }
 function switchSection(section) {
   const root = $("appRoot");
-  const valid = ["chats","search-people","notifications","friends","stories","explore","profile","settings","edit-profile"];
+  const valid = ["chats","search-people","notifications","friends","stories","explore","profile","settings","edit-profile","public-profile","mutual-friends"];
   if (!valid.includes(section)) return;
   document.querySelectorAll("[data-section]").forEach(button => button.classList.toggle("active", button.dataset.section === section || (["friends","settings","edit-profile"].includes(section) && button.dataset.section === "profile")));
   if (section === "chats") {
@@ -589,7 +589,7 @@ function switchSection(section) {
   }
   root.classList.remove("show-chat");
   root.classList.add("section-mode");
-  root.classList.toggle("profile-mode", ["profile","friends","settings","edit-profile"].includes(section));
+  root.classList.toggle("profile-mode", ["profile","friends","settings","edit-profile","public-profile","mutual-friends"].includes(section));
   root.classList.toggle("search-mode", section === "search-people");
   renderSection(section);
 }
@@ -615,6 +615,12 @@ function renderSection(section) {
         <div class="setting-row"><div><strong>Message text size</strong><small>Adjust chat readability</small></div><select id="prefTextSize"><option value="small" ${localStorage.getItem("cc-text-size")==="small"?"selected":""}>Small</option><option value="normal" ${(!localStorage.getItem("cc-text-size")||localStorage.getItem("cc-text-size")==="normal")?"selected":""}>Normal</option><option value="large" ${localStorage.getItem("cc-text-size")==="large"?"selected":""}>Large</option></select></div>
         <div class="setting-row"><div><strong>Reduce animations</strong><small>Keep motion subtle</small></div><input id="prefMotion" type="checkbox" ${localStorage.getItem("cc-reduce-motion")==="true"?"checked":""} style="width:22px;height:22px;accent-color:#9ab4a8"></div>
       </div><button class="section-btn" id="saveAppearance">Save appearance</button><span id="appearanceStatus" style="margin-left:12px;color:#9ab4a8;font-size:12px"></span>`);
+  } else if (section === "public-profile") {
+    view.innerHTML = '<div class="compact-section-top"><button class="compact-back" type="button" data-open-section="chats" aria-label="Back"><svg class="ico"><use href="#i-arrow-left"/></svg></button><strong>Profile</strong><span></span></div><div id="publicProfileView" class="public-profile-view">Loading profile…</div>';
+    if (activePublicProfileId) await showPublicProfile(activePublicProfileId);
+  } else if (section === "mutual-friends") {
+    view.innerHTML = '<div class="compact-section-top"><button class="compact-back" type="button" data-open-section="public-profile" aria-label="Back"><svg class="ico"><use href="#i-arrow-left"/></svg></button><strong>Mutual Friends</strong><span></span></div><div id="mutualFriendsView" class="mutual-friends-view">Loading mutual friends…</div>';
+    await loadMutualFriends(activePublicProfileId);
   } else if (section === "search-people") {
     view.innerHTML = '<div class="compact-section-top search-section-top"><strong>Find Friends</strong></div><div class="compact-section-content"><label class="compact-search-label"><input id="peopleSearchInput" placeholder="Search by username" autocomplete="off" spellcheck="false" aria-label="Search by username"></label><div id="peopleSearchResults" class="compact-search-results"></div></div>';
   } else if (section === "notifications") {
@@ -658,7 +664,9 @@ function renderSection(section) {
       <div class="section-card">
         <div class="profile-edit-preview"><div class="avatar profile-large">${currentProfile?.avatar_url ? '<img src="' + escapeHtml(currentProfile.avatar_url) + '" alt="Profile photo">' : escapeHtml(initials(name))}</div><div><strong>${escapeHtml(name)}</strong><small>@${escapeHtml(username)}</small></div></div>
         <label class="section-field">Display name<input id="profileDisplayName" aria-label="Display name" value="${escapeHtml(name)}" maxlength="40" placeholder="Your display name"></label>
-        <div class="section-note">Your username stays the same. This only changes the name shown in chats.</div>
+        <label class="section-field">Bio<textarea id="profileBio" maxlength="160" placeholder="A little about you">${escapeHtml(currentProfile?.bio||"")}</textarea></label>
+        <label class="section-field">Banner image URL<input id="profileBannerUrl" value="${escapeHtml(currentProfile?.banner_url||"")}" placeholder="https://…"></label>
+        <div class="section-note">Your username stays the same. Bio and banner appear on your public profile.</div>
         <button class="section-btn" id="saveProfileName" style="margin-top:15px">Save changes</button>
       </div>`);
   }
@@ -666,6 +674,7 @@ function renderSection(section) {
 let friendships = [];
 let friendshipProfiles = {};
 let friendListFilter = "all";
+let activePublicProfileId = null;
 
 function pairFor(userId) {
   return [currentUser.id,userId].sort();
@@ -788,7 +797,7 @@ async function loadFriendships() {
       const outgoing=row.status==="pending"&&row.requested_by===currentUser.id;
       const action=incoming?"accept":outgoing?"cancel":"message";
       const label=incoming?"Approve":outgoing?"Cancel request":"Message";
-      return '<div class="friend-person-row"><div class="friend-person-avatar">'+avatar+'</div><div class="friend-person-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username||"")+'</small></div><button class="friend-primary-action" data-friend-action="'+action+'" data-friendship-id="'+row.id+'" data-user-id="'+id+'">'+label+'</button><button class="friend-remove-action" aria-label="Remove '+escapeHtml(name)+'" title="Remove" data-friend-action="remove" data-friendship-id="'+row.id+'" data-user-id="'+id+'">×</button></div>';
+      return '<div class="friend-person-row"><button class="friend-person-open" type="button" data-view-profile="'+id+'"><span class="friend-person-avatar">'+avatar+'</span><span class="friend-person-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username||"") + '</small></span></button><button class="friend-primary-action" data-friend-action="'+action+'" data-friendship-id="'+row.id+'" data-user-id="'+id+'">'+label+'</button><button class="friend-remove-action" aria-label="Remove '+escapeHtml(name)+'" title="Remove" data-friend-action="remove" data-friendship-id="'+row.id+'" data-user-id="'+id+'">×</button></div>';
     };
     target.innerHTML='<div class="friend-filter-tabs">'+filters.map(key=>'<button type="button" data-friend-filter="'+key+'" class="'+(friendListFilter===key?"active":"")+'">'+key[0].toUpperCase()+key.slice(1)+' <span>'+counts[key]+'</span></button>').join("")+'</div><div class="friend-people-list">'+(matching.map(rowHtml).join("")||'<p class="section-note">Nothing here yet.</p>')+'</div>';
   }
@@ -817,26 +826,43 @@ async function searchPeople() {
     if (relation?.status==="accepted") { action="message"; label="Message"; }
     else if (relation?.requested_by===currentUser.id) { action="cancel"; label="Pending"; }
     else if (relation?.status==="pending") { action="accept"; label="Accept"; }
-    return '<div class="search-profile-card"><div class="search-profile-avatar">'+photo+'</div><div class="search-profile-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username)+'</small></div><button class="section-btn secondary search-request-button" data-friend-action="'+action+'" data-user-id="'+person.id+'" '+(relation?.id?'data-friendship-id="'+relation.id+'"':'')+disabled+'>'+label+'</button></div>';
+    return '<div class="search-profile-card"><button class="search-profile-open" type="button" data-view-profile="'+person.id+'"><span class="search-profile-avatar">'+photo+'</span><span class="search-profile-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username)+'</small></span></button><button class="section-btn secondary search-request-button" data-friend-action="'+action+'" data-user-id="'+person.id+'" '+(relation?.id?'data-friendship-id="'+relation.id+'"':'')+disabled+'>'+label+'</button></div>';
   }).join("") || '<p class="section-note">No matching usernames found.</p>';
 }
 
 async function showPublicProfile(userId) {
   const target = $("publicProfileView");
   if (!target) return;
-  const {data:person,error} = await supabase.from("profiles").select("id,username,display_name,avatar_url").eq("id",userId).maybeSingle();
+  const {data:person,error} = await supabase.from("profiles").select("id,username,display_name,avatar_url,banner_url,bio").eq("id",userId).maybeSingle();
   if (error || !person) { target.textContent = "Profile not found."; return; }
   const pair = pairFor(person.id);
   const {data:relation,error:relationError} = await supabase.from("friendships").select("*").eq("user_a",pair[0]).eq("user_b",pair[1]).maybeSingle();
   if (relationError) { target.textContent = relationError.message; return; }
+  const {data:mutuals,error:mutualError} = await supabase.rpc("get_mutual_friends",{target_user:userId});
+  if (mutualError) console.warn("Mutual friends unavailable:",mutualError.message);
   const name = person.display_name || person.username;
-  let action = "send", label = "Add friend";
-  if (relation?.status === "accepted") { action = "message"; label = "Message"; }
-  else if (relation?.requested_by === currentUser.id) { action = "cancel"; label = "Request sent"; }
-  else if (relation?.status === "pending") { action = "accept"; label = "Accept request"; }
   const photo = person.avatar_url ? '<img src="'+escapeHtml(person.avatar_url)+'" alt="">' : escapeHtml(initials(name));
-  target.innerHTML = '<div class="section-card" style="margin-top:14px"><div class="search-profile-card" style="margin:0;border:0;padding:0;background:transparent"><div class="search-profile-avatar" style="width:76px;height:76px">'+photo+'</div><div class="search-profile-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username)+'</small></div></div><div class="search-profile-actions"><button class="section-btn" data-friend-action="'+action+'" data-user-id="'+person.id+'" '+(relation?.id?'data-friendship-id="'+relation.id+'"':'')+'>'+label+'</button></div></div>';
+  const banner = person.banner_url ? 'style="background-image:url(&quot;'+escapeHtml(person.banner_url)+'&quot;)"' : "";
+  const accepted = relation?.status === "accepted";
+  let action = "send", label = "Add Friend";
+  if (accepted) { action = "message"; label = "Message"; }
+  else if (relation?.requested_by === currentUser.id) { action = "cancel"; label = "Request sent"; }
+  else if (relation?.status === "pending") { action = "accept"; label = "Approve request"; }
+  target.innerHTML = '<div class="public-profile-banner" '+banner+'></div><div class="public-profile-identity"><div class="public-profile-avatar">'+photo+'</div><h1>'+escapeHtml(name)+'</h1><div class="public-profile-handle">@'+escapeHtml(person.username)+'</div><p class="public-profile-bio">'+escapeHtml(person.bio||"")+'</p><button class="mutual-friends-link" type="button" data-open-mutual="'+person.id+'">'+((mutuals||[]).length)+' mutual friends</button></div><div class="public-profile-actions"><button class="public-profile-primary" data-friend-action="'+action+'" data-user-id="'+person.id+'" '+(relation?.id?'data-friendship-id="'+relation.id+'"':'')+'>'+label+'</button>'+(accepted?'<button class="public-profile-remove" title="Remove friend" aria-label="Remove friend" data-friend-action="remove" data-user-id="'+person.id+'" data-friendship-id="'+relation.id+'">×</button>':'')+'</div>';
 }
+async function loadMutualFriends(userId) {
+  const target=$("mutualFriendsView");
+  if(!target||!userId)return;
+  const {data,error}=await supabase.rpc("get_mutual_friends",{target_user:userId});
+  if(error){target.textContent="Could not load mutual friends: "+error.message;return;}
+  const people=data||[];
+  target.innerHTML='<div class="mutual-friend-list">'+(people.map(person=>{
+    const name=person.display_name||person.username||"Member";
+    const avatar=person.avatar_url?'<img src="'+escapeHtml(person.avatar_url)+'" alt="">':escapeHtml(initials(name));
+    return '<div class="friend-person-row"><button class="mutual-person-open" type="button" data-view-profile="'+person.id+'"><span class="friend-person-avatar">'+avatar+'</span><span class="friend-person-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username||"")+'</small></span></button></div>';
+  }).join("")||'<p class="section-note">No mutual friends yet.</p>')+'</div>';
+}
+
 async function searchFriends() {
   const term = $("friendSearch")?.value.trim().replace(/^@/,"").toLowerCase();
   const target = $("friendResults");
@@ -948,6 +974,10 @@ async function boot() {
       } catch (error) { notice(error.message || "Could not start chat."); }
       return;
     }
+    const mutualButton = event.target.closest("[data-open-mutual]");
+    if (mutualButton) { activePublicProfileId=mutualButton.dataset.openMutual; switchSection("mutual-friends"); return; }
+    const profileButton = event.target.closest("[data-view-profile]");
+    if (profileButton) { activePublicProfileId=profileButton.dataset.viewProfile; switchSection("public-profile"); return; }
     const friendAction = event.target.closest("[data-friend-action]");
     if (friendAction) {
       try { await performFriendAction(friendAction); }
@@ -970,9 +1000,11 @@ async function boot() {
     if (event.target.id === "saveProfileName") {
       const display_name = $("profileDisplayName").value.trim().slice(0,40);
       if (!display_name) return notice("Enter a display name first.");
-      const {error} = await supabase.from("profiles").update({display_name}).eq("id",currentUser.id);
+      const bio = $("profileBio")?.value.trim().slice(0,160) || "";
+      const banner_url = $("profileBannerUrl")?.value.trim() || null;
+      const {error} = await supabase.from("profiles").update({display_name,bio,banner_url}).eq("id",currentUser.id);
       if (error) return notice(error.message);
-      currentProfile.display_name = display_name;
+      Object.assign(currentProfile,{display_name,bio,banner_url});
       renderProfile(); renderSection("profile"); notice("Profile updated.");
     }
     const storyButton = event.target.closest("[data-open-story]");
