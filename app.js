@@ -619,7 +619,7 @@ function renderSection(section) {
         <div id="peopleSearchResults" style="margin-top:16px"></div>
       </div><div id="publicProfileView"></div>`);
   } else if (section === "notifications") {
-    view.innerHTML = sectionShell("YOUR ACTIVITY","Notifications","Friend requests and updates about your connections.",'<div class="section-card"><div id="friendNotifications"><div class="friend-notifications-empty">Loading notifications…</div></div></div>');
+    view.innerHTML = '<button class="section-btn secondary notification-back" type="button" data-open-section="chats" aria-label="Back to chats"><svg class="ico"><use href="#i-arrow-left"/></svg></button>' + sectionShell("YOUR ACTIVITY","Notifications","Friend requests and updates about your connections.",'<div class="section-card"><div id="friendNotifications"><div class="friend-notifications-empty">Loading notifications…</div></div></div>');
     renderFriendNotifications();
     markFriendNotificationsSeen();
   } else if (section === "friends") {
