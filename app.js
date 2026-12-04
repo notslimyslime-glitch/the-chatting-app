@@ -601,7 +601,7 @@ function sectionShell(kicker,title,description,content) {
   const backTarget = kicker.includes("PROFILE") ? "profile" : "chats";
   return '<div class="compact-section-top"><button class="compact-back" type="button" data-open-section="'+backTarget+'" aria-label="Back"><svg class="ico"><use href="#i-arrow-left"/></svg></button><strong>'+title+'</strong><span></span></div><div class="compact-shell-content">'+content+'</div>';
 }
-function renderSection(section) {
+async function renderSection(section) {
   const view = $("sectionView");
   if (!view) return;
   if (section === "settings") {
