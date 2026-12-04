@@ -612,12 +612,11 @@ function renderSection(section) {
         <div class="setting-row"><div><strong>Reduce animations</strong><small>Keep motion subtle</small></div><input id="prefMotion" type="checkbox" ${localStorage.getItem("cc-reduce-motion")==="true"?"checked":""} style="width:22px;height:22px;accent-color:#9ab4a8"></div>
       </div><button class="section-btn" id="saveAppearance">Save appearance</button><span id="appearanceStatus" style="margin-left:12px;color:#9ab4a8;font-size:12px"></span>`);
   } else if (section === "search-people") {
-    view.innerHTML = sectionShell("DISCOVER PEOPLE","Search","Find someone by username, view their profile and connect.",`
+    view.innerHTML = sectionShell("FIND PEOPLE","Search by username","Search Chit Chat users and send a request directly from the results.",`
       <div class="section-card">
-        <label class="section-field">Username<input id="peopleSearchInput" placeholder="Search by username" autocomplete="off"></label>
-        <button class="section-btn" id="peopleSearchButton" style="margin-top:12px">Search people</button>
-        <div id="peopleSearchResults" style="margin-top:16px"></div>
-      </div><div id="publicProfileView"></div>`);
+        <label class="section-field">Search by username<input id="peopleSearchInput" placeholder="Search by username" autocomplete="off" spellcheck="false"></label>
+        <div id="peopleSearchResults" style="margin-top:16px"><p class="section-note">Start typing to find people.</p></div>
+      </div>`);
   } else if (section === "notifications") {
     view.innerHTML = '<button class="section-btn secondary notification-back" type="button" data-open-section="chats" aria-label="Back to chats"><svg class="ico"><use href="#i-arrow-left"/></svg></button>' + sectionShell("YOUR ACTIVITY","Notifications","Friend requests and updates about your connections.",'<div class="section-card"><div id="friendNotifications"><div class="friend-notifications-empty">Loading notifications…</div></div></div>');
     renderFriendNotifications();
@@ -688,7 +687,7 @@ function renderFriendNotifications() {
   const outgoing = friendships.filter(row=>row.requested_by===currentUser.id);
   const notifications = [
     ...incoming.map(row=>({row,kind:"incoming",key:row.id+":incoming"})),
-    ...outgoing.filter(row=>row.status==="accepted").map(row=>({row,kind:"accepted",key:row.id+":accepted"}))
+    ...outgoing.map(row=>({row,kind:row.status==="accepted"?"accepted":"pending",key:row.id+":"+(row.status==="accepted"?"accepted":"pending")}))
   ];
   const seen = getSeenNotificationKeys();
   const unread = notifications.filter(item=>!seen.has(item.key)).length;
@@ -709,13 +708,17 @@ function renderFriendNotifications() {
     if (item.kind==="incoming") {
       return '<div class="friend-notification'+(seen.has(item.key)?"":" unread")+'"><div class="notification-avatar">'+avatar+'</div><div class="notification-copy"><strong>'+escapeHtml(name)+'</strong><span>sent you a friend request</span><div class="notification-actions"><button data-friend-action="accept" data-friendship-id="'+item.row.id+'" data-user-id="'+id+'">Accept</button><button data-friend-action="remove" data-friendship-id="'+item.row.id+'" data-user-id="'+id+'">Decline</button></div></div></div>';
     }
-    return '<div class="friend-notification'+(seen.has(item.key)?"":" unread")+'"><div class="notification-avatar">'+avatar+'</div><div class="notification-copy"><strong>'+escapeHtml(name)+'</strong><span>accepted your friend request</span><small class="notification-status">You’re now friends</small></div></div>';
+    if (item.kind==="pending") {
+      return '<div class="friend-notification'+(seen.has(item.key)?"":" unread")+'"><div class="notification-avatar">'+avatar+'</div><div class="notification-copy"><strong>'+escapeHtml(name)+'</strong><span>Your friend request is waiting for a response</span><small class="notification-status">Pending</small><div class="notification-actions"><button data-friend-action="cancel" data-friendship-id="'+item.row.id+'" data-user-id="'+id+'">Cancel request</button></div></div></div>';
+    }
+    return '<div class="friend-notification'+(seen.has(item.key)?"":" unread")+'"><div class="notification-avatar">'+avatar+'</div><div class="notification-copy"><strong>'+escapeHtml(name)+'</strong><span>accepted your friend request</span><small class="notification-status">Accepted · You’re now friends</small></div></div>';
   }).join("");
 }
 function markFriendNotificationsSeen() {
   if (!currentUser) return;
   const keys = friendships.flatMap(row=>{
     if (row.status==="pending" && row.requested_by!==currentUser.id) return [row.id+":incoming"];
+    if (row.status==="pending" && row.requested_by===currentUser.id) return [row.id+":pending"];
     if (row.status==="accepted" && row.requested_by===currentUser.id) return [row.id+":accepted"];
     return [];
   });
@@ -772,16 +775,29 @@ async function searchPeople() {
   const term = $("peopleSearchInput")?.value.trim().replace(/^@/,"").toLowerCase();
   const target = $("peopleSearchResults");
   if (!target) return;
-  if (!term) { target.textContent = "Enter a username to search."; return; }
-  const {data,error} = await supabase.from("profiles").select("id,username,display_name,avatar_url").ilike("username","%"+term+"%").neq("id",currentUser.id).limit(20);
+  if (!term) { target.innerHTML = '<p class="section-note">Start typing to find people.</p>'; return; }
+  target.innerHTML = '<p class="section-note">Searching…</p>';
+  const {data,error} = await supabase.from("profiles")
+    .select("id,username,display_name,avatar_url")
+    .ilike("username","%"+term+"%").neq("id",currentUser.id).limit(30);
   if (error) { target.textContent = error.message; return; }
-  target.innerHTML = (data||[]).map(person => {
+  const people = (data||[]).sort((a,b) => {
+    const aName=(a.username||"").toLowerCase(), bName=(b.username||"").toLowerCase();
+    const aRank=aName.startsWith(term)?0:1, bRank=bName.startsWith(term)?0:1;
+    return aRank-bRank || aName.localeCompare(bName);
+  });
+  target.innerHTML = people.map(person => {
     const name = person.display_name || person.username;
     const photo = person.avatar_url ? '<img src="'+escapeHtml(person.avatar_url)+'" alt="">' : escapeHtml(initials(name));
-    return '<div class="search-profile-card"><div class="search-profile-avatar">'+photo+'</div><div class="search-profile-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username)+'</small></div><button class="section-btn secondary" data-view-profile="'+person.id+'">View</button></div>';
-  }).join("") || '<p class="section-note">No matching people found.</p>';
-  $("publicProfileView").innerHTML = "";
+    const relation = friendshipStatus(person.id);
+    let action="send",label="Send request",disabled="";
+    if (relation?.status==="accepted") { action="message"; label="Message"; }
+    else if (relation?.requested_by===currentUser.id) { action="cancel"; label="Pending"; }
+    else if (relation?.status==="pending") { action="accept"; label="Accept"; }
+    return '<div class="search-profile-card"><div class="search-profile-avatar">'+photo+'</div><div class="search-profile-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username)+'</small></div><button class="section-btn secondary search-request-button" data-friend-action="'+action+'" data-user-id="'+person.id+'" '+(relation?.id?'data-friendship-id="'+relation.id+'"':'')+disabled+'>'+label+'</button></div>';
+  }).join("") || '<p class="section-note">No matching usernames found.</p>';
 }
+
 async function showPublicProfile(userId) {
   const target = $("publicProfileView");
   if (!target) return;
@@ -907,29 +923,7 @@ async function boot() {
       catch (error) { notice(error.message || "Friend action failed."); }
       return;
     }
-    const peopleSearchButton = event.target.closest("#peopleSearchButton");
-    if (peopleSearchButton) {
-      peopleSearchButton.disabled = true;
-      peopleSearchButton.textContent = "Searching…";
-      try { await searchPeople(); }
-      catch (error) {
-        const results = $("peopleSearchResults");
-        if (results) results.textContent = "Search failed: " + (error?.message || "Please try again.");
-      } finally {
-        peopleSearchButton.disabled = false;
-        peopleSearchButton.textContent = "Search people";
-      }
-      return;
-    }
-    const viewProfileButton = event.target.closest("[data-view-profile]");
-    if (viewProfileButton) {
-      try { await showPublicProfile(viewProfileButton.dataset.viewProfile); }
-      catch (error) {
-        const profile = $("publicProfileView");
-        if (profile) profile.textContent = "Could not open profile: " + (error?.message || "Please try again.");
-      }
-      return;
-    }
+    
     if (event.target.id === "friendSearchButton") searchFriends();
     if (event.target.id === "sectionAddStory") createStory();
     if (event.target.id === "saveAppearance") {
@@ -956,10 +950,22 @@ async function boot() {
       if (story) viewStory(story);
     }
   });
+  let peopleSearchTimer = null;
+  $("sectionView").addEventListener("input",event=>{
+    if(event.target.id!=="peopleSearchInput") return;
+    clearTimeout(peopleSearchTimer);
+    peopleSearchTimer=setTimeout(()=>{
+      searchPeople().catch(error=>{
+        const results=$("peopleSearchResults");
+        if(results) results.textContent="Search failed: "+(error?.message||"Please try again.");
+      });
+    },220);
+  });
   $("sectionView").addEventListener("keydown",event=>{
     if(event.key==="Enter" && event.target.id==="peopleSearchInput") {
       event.preventDefault();
-      $("peopleSearchButton")?.click();
+      clearTimeout(peopleSearchTimer);
+      searchPeople().catch(error=>notice(error.message||"Search failed."));
     }
     if(event.key==="Enter" && event.target.id==="friendSearch")searchFriends();
   });
