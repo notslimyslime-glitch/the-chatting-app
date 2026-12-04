@@ -182,6 +182,9 @@ async function openConversation(id) {
   renderConversationList();
   $("activeName").textContent = row.label;
   $("activeAvatar").textContent = initials(row.label);
+  const directProfileId = row.conversations.type === "direct" ? row.otherProfile?.id : null;
+  $("activeName").dataset.profileUserId = directProfileId || "";
+  $("activeAvatar").dataset.profileUserId = directProfileId || "";
   $("activeStatus").textContent = row.conversations.type === "group" ? "Group conversation" : (row.otherProfile?.username ? "@" + row.otherProfile.username : "Private conversation");
   $("detailName").textContent = row.label;
   $("detailStatus").textContent = row.conversations.type === "group" ? "Group" : (row.otherProfile?.username ? "@" + row.otherProfile.username : "Private conversation");
@@ -1061,6 +1064,7 @@ async function boot() {
   $("storyClose").addEventListener("click",closeStoryViewer);
   $("storyViewer").addEventListener("click",event=>{if(event.target.id==="storyViewer")closeStoryViewer();});
   $("mobileBackButton")?.addEventListener("click", () => $("appRoot").classList.remove("show-chat"));
+  ["activeName","activeAvatar"].forEach(id=>$(id)?.addEventListener("click",event=>{const userId=event.currentTarget.dataset.profileUserId;if(userId){activePublicProfileId=userId;switchSection("public-profile");}}));
   $("messageInput").addEventListener("input", () => {
     if (!messageChannel) return;
     messageChannel.send({type:"broadcast",event:"typing",payload:{user_id:currentUser.id,username:currentProfile?.username,is_typing:true}});
