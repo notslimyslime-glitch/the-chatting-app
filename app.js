@@ -639,7 +639,7 @@ async function renderSection(section) {
     const username = currentProfile?.username || "";
     view.innerHTML = `
       <div class="profile-page">
-        <div class="profile-banner"><button class="profile-banner-close" type="button" data-open-section="chats" aria-label="Back to chats">×</button></div>
+        <div class="profile-banner" ${currentProfile?.banner_url ? 'style="background-image:url(&quot;' + escapeHtml(currentProfile.banner_url) + '&quot;)"' : ""}><button class="profile-banner-close" type="button" data-open-section="chats" aria-label="Back to chats">×</button></div>
         <div class="profile-identity">
           <div class="profile-hero-avatar">${currentProfile?.avatar_url ? '<img src="' + escapeHtml(currentProfile.avatar_url) + '" alt="Profile photo">' : escapeHtml(initials(name))}</div>
           <h1>${escapeHtml(name)}</h1><div class="profile-handle">@${escapeHtml(username)}</div>
