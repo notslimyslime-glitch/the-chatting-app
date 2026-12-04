@@ -670,20 +670,28 @@ body[data-icon-style="solid"] .mobile-nav .ico{stroke-width:2.5}
 
 
 
-/* YouTube-inspired profile editor layout */
+/* Compact banner and overlapping avatar profile editor */
 .edit-channel{margin:-12px -14px 0;background:#09090a;min-height:100%;color:#f1f1f1}
-.edit-channel-hero{position:relative;height:202px;margin-bottom:0}
-.edit-channel-banner{height:100%;width:100%;background-position:center;background-size:cover;position:relative}
-.edit-channel-banner:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,#0005)}
-.edit-channel-banner-camera,.edit-channel-avatar-camera{display:grid;place-items:center;color:#fff;background:#09090acc;border:1px solid #ffffffa0;border-radius:50%;cursor:pointer}
-.edit-channel-banner-camera{position:absolute;right:24px;top:24px;width:46px;height:46px;z-index:1}
-.edit-channel-banner-camera .ico{width:24px;height:24px}
-.edit-channel-avatar-wrap{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:112px;height:112px;z-index:2}
-.edit-channel-avatar{width:100%;height:100%;border:2px solid #eee;border-radius:50%;overflow:hidden;background:#25252a;display:grid;place-items:center;font-size:30px;font-weight:700}
+.edit-channel-hero{position:relative;height:205px;margin:0 0 0;padding:0 0 0 0}
+.edit-channel-banner{display:block;height:100%;width:100%;background-position:center;background-size:cover;position:relative;cursor:pointer;border-radius:14px 14px 2px 2px;overflow:hidden}
+.edit-channel-banner:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,#0005);pointer-events:none}
+.edit-channel-banner input,.edit-channel-avatar-wrap input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+.edit-channel-close{position:absolute;left:16px;top:16px;z-index:4;width:40px;height:40px;border:1px solid #ffffff20;border-radius:12px;background:#080809e8;color:#fff;font-size:25px;line-height:1;display:grid;place-items:center;cursor:pointer}
+.edit-channel-avatar-wrap{position:absolute;left:30px;bottom:-48px;width:108px;height:108px;z-index:3;display:block;cursor:pointer;border-radius:50%;padding:0}
+.edit-channel-avatar{width:100%;height:100%;border:5px solid #080809;border-radius:50%;overflow:hidden;background:#25252a;display:grid;place-items:center;font-size:30px;font-weight:700;color:#f1f1f1}
 .edit-channel-avatar img{width:100%;height:100%;object-fit:cover}
-.edit-channel-avatar-camera{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:42px;height:42px;background:#05050599;border:0}
-.edit-channel-avatar-camera .ico{width:24px;height:24px}
-.edit-channel-banner-camera input,.edit-channel-avatar-camera input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.edit-channel-fields{border-top:0;margin-top:62px}
+.edit-channel-row{min-height:104px;padding:16px 28px;display:flex;align-items:center;border-bottom:1px solid #393939}
+.edit-channel-row>label,.edit-channel-readonly{display:flex;flex-direction:column;gap:7px;width:100%;min-width:0}
+.edit-channel-row strong{font-size:16px;font-weight:650;color:#f1f1f1}
+.edit-channel-row input,.edit-channel-row textarea{width:100%;max-width:100%;border:0;outline:0;background:transparent;color:#bdbdbd;font:inherit;font-size:16px;padding:0;min-height:28px}
+.edit-channel-row textarea{resize:vertical;min-height:52px;line-height:1.45}
+.edit-channel-readonly span{font-size:16px;color:#bdbdbd}
+.edit-channel-bio{min-height:118px}
+.edit-channel-footer{padding:18px 28px 28px}
+.edit-channel-footer p{font-size:13px;color:#9b9b9b;line-height:1.45;margin:0 0 16px}
+.edit-channel-footer .section-btn{width:100%;max-width:360px}
+@media(max-width:760px){.edit-channel{margin:-12px -14px 0}.edit-channel-hero{height:205px}.edit-channel-avatar-wrap{left:30px;width:108px;height:108px;bottom:-48px}.edit-channel-fields{margin-top:62px}.edit-channel-row{padding:16px 20px;min-height:100px}.edit-channel-footer{padding:18px 20px 26px}}
 .edit-channel-fields{border-top:1px solid #292929}
 .edit-channel-row{min-height:104px;padding:16px 28px;display:flex;align-items:center;border-bottom:1px solid #393939}
 .edit-channel-row>label,.edit-channel-readonly{display:flex;flex-direction:column;gap:7px;width:100%;min-width:0}
