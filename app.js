@@ -666,7 +666,7 @@ async function renderSection(section) {
         <div class="setting-row"><div><strong>Layout density</strong><small>Choose how much fits on screen</small></div><select id="prefDensity"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></div>
         <div class="setting-row"><div><strong>Reduce animations</strong><small>Keep motion subtle</small></div><input id="prefMotion" type="checkbox" ${localStorage.getItem("cc-reduce-motion")==="true"?"checked":""}></div>
       </div>
-      <button class="section-btn" id="saveAppearance">Save appearance</button><span id="appearanceStatus" class="appearance-status"></span>`);
+      <button class="section-btn" id="saveAppearance">Save appearance</button><button class="section-btn secondary" id="resetAppearance" type="button">Reset settings to default</button><span id="appearanceStatus" class="appearance-status"></span>`);
     $("prefBubbles").value=localStorage.getItem("cc-bubbles")||"soft";
     $("prefTextSize").value=localStorage.getItem("cc-text-size")||"normal";
     $("prefFont").value=font;$("prefIcon").value=localStorage.getItem("cc-icon-style")||"outline";
@@ -1136,6 +1136,16 @@ async function boot() {
     
     if (event.target.id === "friendSearchButton") searchFriends();
     if (event.target.id === "sectionAddStory") createStory();
+    if (event.target.id === "resetAppearance") {
+      if(!confirm("Reset all appearance settings to their defaults? This also clears conversation-specific wallpapers.")) return;
+      const keys=["cc-theme","cc-accent","cc-density","cc-bubbles","cc-text-size","cc-reduce-motion","cc-font","cc-icon-style","cc-nav-order","cc-custom-bg","cc-bubble-color","cc-wallpaper","cc-chat-wallpapers"];
+      keys.forEach(key=>localStorage.removeItem(key));
+      applyAppearance({theme:"dark",accent:"#d1d1d4",density:"comfortable"});
+      if(activeConversation) applyChatWallpaper(activeConversation);
+      renderSection("settings");
+      notice("Appearance settings reset to default.");
+      return;
+    }
     if (event.target.id === "saveAppearance") {
       applyAppearance({theme:$("prefTheme").value,accent:$("prefAccent").value,density:$("prefDensity").value});
       const values={"cc-bubbles":$("prefBubbles").value,"cc-text-size":$("prefTextSize").value,"cc-reduce-motion":$("prefMotion").checked?"true":"false","cc-font":$("prefFont").value,"cc-icon-style":$("prefIcon").value,"cc-nav-order":$("prefNavOrder").value,"cc-custom-bg":$("prefCustomBg").value,"cc-bubble-color":$("prefBubbleColor").value,"cc-wallpaper":$("prefWallpaper").value};
