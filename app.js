@@ -587,6 +587,7 @@ function switchSection(section) {
   }
   root.classList.remove("show-chat");
   root.classList.add("section-mode");
+  root.classList.toggle("profile-mode", section === "profile");
   renderSection(section);
 }
 function sectionShell(kicker,title,description,content) {
@@ -618,7 +619,7 @@ function renderSection(section) {
     renderFriendNotifications();
     markFriendNotificationsSeen();
   } else if (section === "friends") {
-    view.innerHTML = sectionShell("PROFILE / FRIENDS","Friends","People you have connected with.",`<button class="section-btn secondary" data-open-section="profile" style="margin-bottom:14px">← Back to Profile</button><div class="section-card"><div id="friendLists">Loading friends…</div></div>`);
+    view.innerHTML = sectionShell("PROFILE / FRIENDS","Friends","People you have connected with.",`<div class="section-card"><div id="friendLists">Loading friends…</div></div>`);
     loadFriendships();
   } else if (section === "profile") {
     const name = currentProfile?.display_name || currentProfile?.username || "Your profile";
@@ -651,7 +652,6 @@ function renderSection(section) {
     const name = currentProfile?.display_name || currentProfile?.username || "";
     const username = currentProfile?.username || "";
     view.innerHTML = sectionShell("PROFILE / EDIT","Edit Profile","Update how people see you on Chit Chat.",`
-      <button class="section-btn secondary" data-open-section="profile" style="margin-bottom:14px">← Back to Profile</button>
       <div class="section-card">
         <div class="profile-edit-preview"><div class="avatar profile-large">${currentProfile?.avatar_url ? '<img src="' + escapeHtml(currentProfile.avatar_url) + '" alt="Profile photo">' : escapeHtml(initials(name))}</div><div><strong>${escapeHtml(name)}</strong><small>@${escapeHtml(username)}</small></div></div>
         <label class="section-field">Display name<input id="profileDisplayName" aria-label="Display name" value="${escapeHtml(name)}" maxlength="40" placeholder="Your display name"></label>
