@@ -65,13 +65,16 @@ async function ensureProfile() {
   currentProfile = data;
 }
 function renderProfile() {
-  if(currentProfile?.avatar_url && !currentProfile?.banner_url && !currentProfile.__ambientChecked){
+  if(currentProfile?.avatar_url && !currentProfile.__ambientChecked){
     currentProfile.__ambientChecked=true;
     sampleImageColor(currentProfile.avatar_url).then(color=>{
-      if(!currentProfile?.banner_url && color && currentProfile.banner_color==="#24242a"){
-        currentProfile.banner_color=color;
-        supabase.from("profiles").update({banner_color:color}).eq("id",currentUser.id);
-        if(currentSection==="profile") renderSection("profile");
+      if(color){
+        applyAmbientTheme(color);
+        if(!currentProfile.banner_url && (!currentProfile.banner_color || currentProfile.banner_color==="#24242a")){
+          currentProfile.banner_color=color;
+          supabase.from("profiles").update({banner_color:color}).eq("id",currentUser.id);
+          if(currentSection==="profile") renderSection("profile");
+        }
       }
     }).catch(()=>{});
   }
@@ -575,6 +578,21 @@ function closeStoryViewer() { $("storyViewer").hidden = true; }
 
 
 function applyAppearance(settings = {}) {
+function applyAmbientTheme(color=localStorage.getItem("cc-ambient-color")){
+  const root=document.documentElement;
+  if((localStorage.getItem("cc-theme")||"dark")!=="dark"||!color){root.classList.remove("ambient-theme");return;}
+  const raw=color.replace("#","");if(!/^[0-9a-f]{6}$/i.test(raw))return;
+  const rgb=[0,2,4].map(i=>parseInt(raw.slice(i,i+2),16));
+  const mix=(amount)=>"#"+rgb.map((v)=>Math.round(5+(v-5)*amount).toString(16).padStart(2,"0")).join("");
+  root.style.setProperty("--ambient-bg",mix(.18));
+  root.style.setProperty("--ambient-panel",mix(.27));
+  root.style.setProperty("--ambient-panel2",mix(.36));
+  root.style.setProperty("--ambient-line",mix(.48));
+  root.style.setProperty("--ambient-accent",mix(.92));
+  root.classList.add("ambient-theme");
+  localStorage.setItem("cc-ambient-color",color);
+}
+
   const root = document.documentElement;
   const theme = settings.theme || localStorage.getItem("cc-theme") || "dark";
   const savedAccent = localStorage.getItem("cc-accent");
@@ -590,6 +608,7 @@ function applyAppearance(settings = {}) {
   localStorage.setItem("cc-accent", accent);
   localStorage.setItem("cc-density", density);
   if(theme==="custom")root.style.setProperty("--bg",localStorage.getItem("cc-custom-bg")||"#101014");
+  applyAmbientTheme();
   applySavedCustomizations();
 }
 function applySavedCustomizations(){
@@ -1220,11 +1239,15 @@ async function boot() {
     const {data}=supabase.storage.from("profile-media").getPublicUrl(path);
     const url=data.publicUrl;
     const updates={[column]:url};
-    if(column==="avatar_url" && !currentProfile?.banner_url && ambientColor) updates.banner_color=ambientColor;
+    if(column==="avatar_url" && ambientColor){
+      applyAmbientTheme(ambientColor);
+      if(!currentProfile?.banner_url) updates.banner_color=ambientColor;
+    }
     const {error}=await supabase.from("profiles").update(updates).eq("id",currentUser.id);
     if(error){await supabase.storage.from("profile-media").remove([path]);return notice(error.message);}
     currentProfile[column]=url;
     if(updates.banner_color) currentProfile.banner_color=updates.banner_color;
+    if(column==="avatar_url") currentProfile.__ambientChecked=true;
     renderProfile();
     const editorPreview=document.querySelector(".profile-edit-preview .avatar");
     if(editorPreview&&column==="avatar_url") editorPreview.innerHTML='<img src="'+escapeHtml(url)+'" alt="Profile photo">';
