@@ -637,6 +637,7 @@ function viewStory(note,peopleById={}) {
     play.onclick=async()=>{if(!stopped){audio.currentTime=Number(note.song_start)||0;try{await audio.play();play.textContent="Ⅱ  Pause";stopped=true;}catch{notice("Song preview couldn't play.");}}else{audio.pause();play.textContent="▶  Play song";stopped=false;}};
     audio.addEventListener("timeupdate",()=>{if(audio.currentTime>=(Number(note.song_start)||0)+10){audio.pause();play.textContent="▶  Play again";stopped=false;}});
     body.appendChild(play);
+    audio.play().then(()=>{play.textContent="Ⅱ  Pause";stopped=true;}).catch(()=>{play.textContent="▶  Play song";});
   }else body.textContent=note.body||"";
   const actions=$("storyViewerActions");actions.innerHTML="";
   const expires=document.createElement("span");expires.textContent="Disappears after 24 hours";actions.appendChild(expires);
