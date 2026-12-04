@@ -65,6 +65,16 @@ async function ensureProfile() {
   currentProfile = data;
 }
 function renderProfile() {
+  if(currentProfile?.avatar_url && !currentProfile?.banner_url && !currentProfile.__ambientChecked){
+    currentProfile.__ambientChecked=true;
+    sampleImageColor(currentProfile.avatar_url).then(color=>{
+      if(!currentProfile?.banner_url && color && currentProfile.banner_color==="#24242a"){
+        currentProfile.banner_color=color;
+        supabase.from("profiles").update({banner_color:color}).eq("id",currentUser.id);
+        if(currentSection==="profile") renderSection("profile");
+      }
+    }).catch(()=>{});
+  }
   const label = currentProfile?.display_name || currentProfile?.username || "You";
   document.querySelectorAll(".profile strong").forEach(el => el.textContent = label);
   const small = document.querySelector(".profile small");
