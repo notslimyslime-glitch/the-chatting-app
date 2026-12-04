@@ -71,6 +71,22 @@ body{background:#0b0d0f;color:var(--text);font-family:Inter,"Segoe UI",ui-sans-s
 .friend-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:550}
 .friend-name-row .section-btn{flex:0 0 auto;padding:8px 13px;font-size:12px}
 .app.search-mode .mobile-nav{display:flex!important}
+.friend-filter-tabs{display:flex;gap:0;overflow-x:auto;border-bottom:1px solid var(--line);margin:0 0 8px;scrollbar-width:none}
+.friend-filter-tabs::-webkit-scrollbar{display:none}
+.friend-filter-tabs button{flex:1 0 auto;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);padding:13px 12px;font:inherit;font-size:13px;white-space:nowrap}
+.friend-filter-tabs button.active{color:var(--text);border-bottom-color:var(--text);font-weight:650}
+.friend-filter-tabs button span{font-size:11px;opacity:.7;margin-left:3px}
+.friend-person-row{display:flex;align-items:center;gap:12px;min-height:84px;padding:10px 0;border-bottom:1px solid var(--line)}
+.friend-person-avatar{width:54px;height:54px;flex:0 0 54px;border-radius:50%;background:var(--panel2);display:grid;place-items:center;overflow:hidden;font-size:17px;font-weight:650}
+.friend-person-avatar img{width:100%;height:100%;object-fit:cover}
+.friend-person-copy{min-width:0;flex:1}
+.friend-person-copy strong,.friend-person-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.friend-person-copy strong{font-size:14px;font-weight:650}
+.friend-person-copy small{font-size:12px;color:var(--muted);margin-top:3px}
+.friend-primary-action{flex:0 0 auto;min-width:92px;border:0;border-radius:9px;padding:11px 12px;background:#30343a;color:#f4f4f5;font:inherit;font-size:13px;font-weight:650}
+.friend-person-row:has([data-friend-action="accept"]) .friend-primary-action{background:#dedee1;color:#111113}
+.friend-remove-action{flex:0 0 30px;width:30px;height:38px;border:0;background:transparent;color:var(--text);font-size:25px;line-height:1}
+@media(max-width:420px){.friend-person-row{gap:8px}.friend-person-avatar{width:46px;height:46px;flex-basis:46px}.friend-primary-action{min-width:76px;padding:10px 8px;font-size:12px}.friend-remove-action{flex-basis:25px;width:25px}}
 @media(max-width:760px){
 .app.search-mode .main{height:100dvh;padding-bottom:66px!important}
 .app.search-mode .section-view{padding:18px 15px 24px!important}
