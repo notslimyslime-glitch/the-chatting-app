@@ -577,7 +577,7 @@ function applyAppearance(settings = {}) {
 }
 function switchSection(section) {
   const root = $("appRoot");
-  const valid = ["chats","search-people","friends","stories","explore","profile","settings","edit-profile"];
+  const valid = ["chats","search-people","notifications","friends","stories","explore","profile","settings","edit-profile"];
   if (!valid.includes(section)) return;
   document.querySelectorAll("[data-section]").forEach(button => button.classList.toggle("active", button.dataset.section === section || (["friends","settings","edit-profile"].includes(section) && button.dataset.section === "profile")));
   if (section === "chats") {
@@ -618,6 +618,10 @@ function renderSection(section) {
         <button class="section-btn" id="peopleSearchButton" style="margin-top:12px">Search people</button>
         <div id="peopleSearchResults" style="margin-top:16px"></div>
       </div><div id="publicProfileView"></div>`);
+  } else if (section === "notifications") {
+    view.innerHTML = sectionShell("YOUR ACTIVITY","Notifications","Friend requests and updates about your connections.",'<div class="section-card"><div id="friendNotifications"><div class="friend-notifications-empty">Loading notifications…</div></div></div>');
+    renderFriendNotifications();
+    markFriendNotificationsSeen();
   } else if (section === "friends") {
     view.innerHTML = sectionShell("PROFILE / FRIENDS","Friends","People you have connected with.",`<button class="section-btn secondary" data-open-section="profile" style="margin-bottom:14px">← Back to Profile</button><div class="section-card"><div id="friendLists">Loading friends…</div></div>`);
     loadFriendships();
@@ -678,8 +682,8 @@ function getSeenNotificationKeys() {
 }
 function renderFriendNotifications() {
   const panel = $("friendNotifications");
-  const badge = $("friendNotificationBadge");
-  if (!panel || !badge || !currentUser) return;
+  const badges = document.querySelectorAll("#friendNotificationBadge");
+  if (!currentUser) return;
   const incoming = friendships.filter(row=>row.status==="pending" && row.requested_by!==currentUser.id);
   const outgoing = friendships.filter(row=>row.requested_by===currentUser.id);
   const notifications = [
@@ -688,8 +692,11 @@ function renderFriendNotifications() {
   ];
   const seen = getSeenNotificationKeys();
   const unread = notifications.filter(item=>!seen.has(item.key)).length;
-  badge.textContent = unread > 9 ? "9+" : String(unread);
-  badge.hidden = unread === 0;
+  badges.forEach(badge => {
+    badge.textContent = unread > 9 ? "9+" : String(unread);
+    badge.hidden = unread === 0;
+  });
+  if (!panel) return;
   if (!notifications.length) {
     panel.innerHTML = '<div class="friend-notifications-empty">You’re all caught up.</div>';
     return;
@@ -872,22 +879,6 @@ async function boot() {
   });
 
   document.querySelectorAll("[data-section]").forEach(button => button.addEventListener("click", () => switchSection(button.dataset.section)));
-  $("friendBellButton").addEventListener("click", () => {
-    const panel = $("friendNotifications");
-    const opening = panel.hidden;
-    panel.hidden = !opening;
-    if (opening) markFriendNotificationsSeen();
-  });
-  document.addEventListener("click", event => {
-    if (!event.target.closest(".friend-notification-wrap")) $("friendNotifications").hidden = true;
-  });
-  $("friendNotifications").addEventListener("click", async event => {
-    const actionButton = event.target.closest("[data-friend-action]");
-    if (!actionButton) return;
-    try { await performFriendAction(actionButton); }
-    catch (error) { notice(error.message || "Friend action failed."); }
-  });
-
   $("sectionView").addEventListener("click", async event => {
     const openSectionButton = event.target.closest("[data-open-section]");
     if (openSectionButton) { switchSection(openSectionButton.dataset.openSection); return; }
