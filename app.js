@@ -709,11 +709,14 @@ function openBannerCropper(file) {
     img.onload=()=>{
       const overlay=document.createElement("div");
       overlay.className="banner-crop-screen";
-      overlay.innerHTML='<div class="banner-crop-top"><button type="button" data-crop-cancel aria-label="Cancel">‹</button><strong>Crop banner</strong><button type="button" data-crop-done>Done</button></div><div class="banner-crop-content"><canvas class="banner-crop-canvas" width="1200" height="400"></canvas><p>Drag to position your photo. Use the slider to zoom.</p><input class="banner-crop-zoom" type="range" min="1" max="3" step=".01" value="1" aria-label="Zoom"></div>';
+      overlay.innerHTML='<div class="banner-crop-top"><button type="button" data-crop-cancel aria-label="Cancel">‹</button><strong>Crop banner</strong><button type="button" data-crop-done>Done</button></div><div class="banner-crop-content"><canvas class="banner-crop-canvas" width="1200" height="400"></canvas><p>Pinch with two fingers to zoom. Drag with one finger to reposition.</p></div>';
       document.body.appendChild(overlay);
-      const canvas=overlay.querySelector("canvas"),ctx=canvas.getContext("2d"),zoom=overlay.querySelector("input");
-      let scale=1,offsetX=0,offsetY=0,drag=null;
+      const canvas=overlay.querySelector("canvas"),ctx=canvas.getContext("2d");
+      let scale=1,offsetX=0,offsetY=0,drag=null,pinch=null;
+      const pointers=new Map();
       const base=Math.max(canvas.width/img.width,canvas.height/img.height);
+      const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+      const midpoint=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
       const draw=()=>{
         const w=img.width*base*scale,h=img.height*base*scale;
         const maxX=Math.max(0,(w-canvas.width)/2),maxY=Math.max(0,(h-canvas.height)/2);
@@ -722,10 +725,45 @@ function openBannerCropper(file) {
         ctx.drawImage(img,(canvas.width-w)/2+offsetX,(canvas.height-h)/2+offsetY,w,h);
       };
       draw();
-      zoom.addEventListener("input",()=>{scale=Number(zoom.value);draw();});
-      canvas.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,ox:offsetX,oy:offsetY};canvas.setPointerCapture(e.pointerId);});
-      canvas.addEventListener("pointermove",e=>{if(!drag)return;const rect=canvas.getBoundingClientRect();offsetX=drag.ox+(e.clientX-drag.x)*canvas.width/rect.width;offsetY=drag.oy+(e.clientY-drag.y)*canvas.height/rect.height;draw();});
-      canvas.addEventListener("pointerup",()=>drag=null);
+      canvas.addEventListener("pointerdown",e=>{
+        canvas.setPointerCapture(e.pointerId);
+        pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+        if(pointers.size===2){
+          const pts=[...pointers.values()],mid=midpoint(pts[0],pts[1]);
+          pinch={distance:distance(pts[0],pts[1]),scale,offsetX,offsetY,midX:mid.x,midY:mid.y};
+          drag=null;
+        }else if(pointers.size===1){
+          drag={x:e.clientX,y:e.clientY,ox:offsetX,oy:offsetY};
+        }
+      });
+      canvas.addEventListener("pointermove",e=>{
+        if(!pointers.has(e.pointerId))return;
+        pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+        const rect=canvas.getBoundingClientRect();
+        if(pointers.size>=2 && pinch){
+          const pts=[...pointers.values()],mid=midpoint(pts[0],pts[1]);
+          scale=Math.max(1,Math.min(4,pinch.scale*distance(pts[0],pts[1])/Math.max(1,pinch.distance)));
+          const ratio=scale/pinch.scale;
+          const midCanvasX=(pinch.midX-rect.left)*canvas.width/rect.width-canvas.width/2;
+          const midCanvasY=(pinch.midY-rect.top)*canvas.height/rect.height-canvas.height/2;
+          offsetX=midCanvasX+(pinch.offsetX-midCanvasX)*ratio+(mid.x-pinch.midX)*canvas.width/rect.width;
+          offsetY=midCanvasY+(pinch.offsetY-midCanvasY)*ratio+(mid.y-pinch.midY)*canvas.height/rect.height;
+          draw();
+        }else if(pointers.size===1 && drag){
+          offsetX=drag.ox+(e.clientX-drag.x)*canvas.width/rect.width;
+          offsetY=drag.oy+(e.clientY-drag.y)*canvas.height/rect.height;
+          draw();
+        }
+      });
+      const releasePointer=e=>{
+        pointers.delete(e.pointerId);
+        if(pointers.size<2)pinch=null;
+        if(pointers.size===1){
+          const p=[...pointers.values()][0];drag={x:p.x,y:p.y,ox:offsetX,oy:offsetY};
+        }else drag=null;
+      };
+      canvas.addEventListener("pointerup",releasePointer);
+      canvas.addEventListener("pointercancel",releasePointer);
       const cleanup=result=>{overlay.remove();URL.revokeObjectURL(url);resolve(result);};
       overlay.querySelector("[data-crop-cancel]").onclick=()=>cleanup(null);
       overlay.querySelector("[data-crop-done]").onclick=()=>canvas.toBlob(blob=>cleanup(blob?new File([blob],"banner.jpg",{type:"image/jpeg"}):null),"image/jpeg",.92);
