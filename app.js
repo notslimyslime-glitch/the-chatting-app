@@ -612,13 +612,9 @@ function renderSection(section) {
         <div class="setting-row"><div><strong>Reduce animations</strong><small>Keep motion subtle</small></div><input id="prefMotion" type="checkbox" ${localStorage.getItem("cc-reduce-motion")==="true"?"checked":""} style="width:22px;height:22px;accent-color:#9ab4a8"></div>
       </div><button class="section-btn" id="saveAppearance">Save appearance</button><span id="appearanceStatus" style="margin-left:12px;color:#9ab4a8;font-size:12px"></span>`);
   } else if (section === "search-people") {
-    view.innerHTML = sectionShell("FIND PEOPLE","Search by username","Search Chit Chat users and send a request directly from the results.",`
-      <div class="section-card">
-        <label class="section-field">Search by username<input id="peopleSearchInput" placeholder="Search by username" autocomplete="off" spellcheck="false"></label>
-        <div id="peopleSearchResults" style="margin-top:16px"><p class="section-note">Start typing to find people.</p></div>
-      </div>`);
+    view.innerHTML = '<div class="compact-section-top"><button class="compact-back" type="button" data-open-section="chats" aria-label="Back"><svg class="ico"><use href="#i-arrow-left"/></svg></button><strong>Search by Username</strong><span></span></div><div class="compact-section-content"><label class="compact-search-label"><input id="peopleSearchInput" placeholder="Search by username" autocomplete="off" spellcheck="false" aria-label="Search by username"></label><div id="peopleSearchResults" class="compact-search-results"></div></div>';
   } else if (section === "notifications") {
-    view.innerHTML = '<button class="section-btn secondary notification-back" type="button" data-open-section="chats" aria-label="Back to chats"><svg class="ico"><use href="#i-arrow-left"/></svg></button>' + sectionShell("YOUR ACTIVITY","Notifications","Friend requests and updates about your connections.",'<div class="section-card"><div id="friendNotifications"><div class="friend-notifications-empty">Loading notifications…</div></div></div>');
+    view.innerHTML = '<div class="compact-section-top"><button class="compact-back" type="button" data-open-section="chats" aria-label="Back to chats"><svg class="ico"><use href="#i-arrow-left"/></svg></button><strong>Notifications</strong><span></span></div><div class="compact-notification-content"><div id="friendNotifications"><div class="friend-notifications-empty">Loading notifications…</div></div></div>';
     renderFriendNotifications();
     markFriendNotificationsSeen();
   } else if (section === "friends") {
