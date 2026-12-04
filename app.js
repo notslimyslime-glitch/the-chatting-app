@@ -581,13 +581,14 @@ function switchSection(section) {
   if (!valid.includes(section)) return;
   document.querySelectorAll("[data-section]").forEach(button => button.classList.toggle("active", button.dataset.section === section || (["friends","settings","edit-profile"].includes(section) && button.dataset.section === "profile")));
   if (section === "chats") {
+    root.classList.remove("profile-mode");
     root.classList.remove("section-mode");
     if (window.matchMedia("(max-width:760px)").matches) root.classList.remove("show-chat");
     return;
   }
   root.classList.remove("show-chat");
   root.classList.add("section-mode");
-  root.classList.toggle("profile-mode", section === "profile");
+  root.classList.toggle("profile-mode", ["profile","friends","settings","edit-profile"].includes(section));
   renderSection(section);
 }
 function sectionShell(kicker,title,description,content) {
