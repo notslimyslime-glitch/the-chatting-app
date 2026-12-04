@@ -682,11 +682,7 @@ async function renderSection(section) {
           <label class="section-field">Profile banner image<input id="profileBannerFile" type="file" accept="image/*"></label>
         </div>
         <div class="banner-editor">
-          <div class="banner-preview-stage" id="bannerPreviewStage" style="background-color:${escapeHtml(currentProfile?.banner_color || "#24242a")};${currentProfile?.banner_url ? `background-image:url("${escapeHtml(currentProfile.banner_url)}")` : ""}">
-            <div class="banner-safe-tv"><span>TV</span></div>
-            <div class="banner-safe-desktop"><span>Desktop</span></div>
-            <div class="banner-safe-all"><span>All devices</span></div>
-          </div>
+          <p class="section-note">Choose a banner photo, then crop it before saving.</p>
           <div class="banner-color-row">
             <label class="section-field">Solid banner colour<input id="profileBannerColor" type="color" value="${escapeHtml(currentProfile?.banner_color || "#24242a")}"></label>
             <button class="section-btn secondary" id="useSolidBanner" type="button">Use solid colour</button>
@@ -707,6 +703,37 @@ let activePublicProfileId = null;
 let currentSection = "chats";
 let profileReturnSection = "chats";
 
+function openBannerCropper(file) {
+  return new Promise(resolve=>{
+    const url=URL.createObjectURL(file),img=new Image();
+    img.onload=()=>{
+      const overlay=document.createElement("div");
+      overlay.className="banner-crop-screen";
+      overlay.innerHTML='<div class="banner-crop-top"><button type="button" data-crop-cancel aria-label="Cancel">‹</button><strong>Crop banner</strong><button type="button" data-crop-done>Done</button></div><div class="banner-crop-content"><canvas class="banner-crop-canvas" width="1200" height="400"></canvas><p>Drag to position your photo. Use the slider to zoom.</p><input class="banner-crop-zoom" type="range" min="1" max="3" step=".01" value="1" aria-label="Zoom"></div>';
+      document.body.appendChild(overlay);
+      const canvas=overlay.querySelector("canvas"),ctx=canvas.getContext("2d"),zoom=overlay.querySelector("input");
+      let scale=1,offsetX=0,offsetY=0,drag=null;
+      const base=Math.max(canvas.width/img.width,canvas.height/img.height);
+      const draw=()=>{
+        const w=img.width*base*scale,h=img.height*base*scale;
+        const maxX=Math.max(0,(w-canvas.width)/2),maxY=Math.max(0,(h-canvas.height)/2);
+        offsetX=Math.max(-maxX,Math.min(maxX,offsetX));offsetY=Math.max(-maxY,Math.min(maxY,offsetY));
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(img,(canvas.width-w)/2+offsetX,(canvas.height-h)/2+offsetY,w,h);
+      };
+      draw();
+      zoom.addEventListener("input",()=>{scale=Number(zoom.value);draw();});
+      canvas.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,ox:offsetX,oy:offsetY};canvas.setPointerCapture(e.pointerId);});
+      canvas.addEventListener("pointermove",e=>{if(!drag)return;const rect=canvas.getBoundingClientRect();offsetX=drag.ox+(e.clientX-drag.x)*canvas.width/rect.width;offsetY=drag.oy+(e.clientY-drag.y)*canvas.height/rect.height;draw();});
+      canvas.addEventListener("pointerup",()=>drag=null);
+      const cleanup=result=>{overlay.remove();URL.revokeObjectURL(url);resolve(result);};
+      overlay.querySelector("[data-crop-cancel]").onclick=()=>cleanup(null);
+      overlay.querySelector("[data-crop-done]").onclick=()=>canvas.toBlob(blob=>cleanup(blob?new File([blob],"banner.jpg",{type:"image/jpeg"}):null),"image/jpeg",.92);
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);resolve(null);};
+    img.src=url;
+  });
+}
 async function sampleFileColor(file) {
   const bitmap=await createImageBitmap(file),canvas=document.createElement("canvas");canvas.width=24;canvas.height=24;
   const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(bitmap,0,0,24,24);bitmap.close();
@@ -1079,20 +1106,19 @@ async function boot() {
   let peopleSearchTimer = null;
   $("sectionView").addEventListener("change",async event=>{
     const input=event.target;
-    if(input.id==="profileBannerFile"){
-      const file=input.files?.[0],stage=$("bannerPreviewStage");
-      if(file && stage) stage.style.backgroundImage='url("'+URL.createObjectURL(file)+'")';
-    }
     if(!["profileAvatarFile","profileBannerFile"].includes(input.id)) return;
     const file=input.files?.[0];
     if(!file) return;
     if(!file.type.startsWith("image/")) return notice("Choose an image file.");
     if(file.size>10*1024*1024) return notice("Images must be under 10 MB.");
     const column=input.id==="profileAvatarFile"?"avatar_url":"banner_url";
+    const selectedFile=column==="banner_url" ? await openBannerCropper(file) : file;
+    if(!selectedFile) { input.value=""; return; }
+    const uploadFile=selectedFile;
     const ambientColor=column==="avatar_url" ? await sampleFileColor(file).catch(()=>null) : null;
     const path=currentUser.id+"/"+column+"/"+crypto.randomUUID();
     notice("Uploading photo...");
-    const {error:uploadError}=await supabase.storage.from("profile-media").upload(path,file,{contentType:file.type,upsert:false});
+    const {error:uploadError}=await supabase.storage.from("profile-media").upload(path,uploadFile,{contentType:uploadFile.type,upsert:false});
     if(uploadError) return notice(uploadError.message);
     const {data}=supabase.storage.from("profile-media").getPublicUrl(path);
     const url=data.publicUrl;
