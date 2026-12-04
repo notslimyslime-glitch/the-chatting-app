@@ -665,6 +665,7 @@ function renderSection(section) {
 }
 let friendships = [];
 let friendshipProfiles = {};
+let friendListFilter = "all";
 
 function pairFor(userId) {
   return [currentUser.id,userId].sort();
@@ -759,14 +760,37 @@ async function loadFriendships() {
   }
   friendshipProfiles = Object.fromEntries((people||[]).map(person=>[person.id,person]));
   if (target) {
-    const accepted = friendships.filter(row=>row.status==="accepted");
-    const rowHtml = row => {
-      const id = row.user_a===currentUser.id ? row.user_b : row.user_a;
-      const person = friendshipProfiles[id] || {};
-      const name = person.display_name || person.username || "Member";
-      return '<div class="friend-name-row"><span class="friend-name">'+escapeHtml(name)+'</span><button class="section-btn secondary" data-friend-action="remove" data-friendship-id="'+row.id+'" data-user-id="'+id+'">Remove</button></div>';
+    const filters = ["all","friends","pending","requested"];
+    const matching = friendships.filter(row => {
+      if (friendListFilter==="friends") return row.status==="accepted";
+      if (friendListFilter==="pending") return row.status==="pending" && row.requested_by!==currentUser.id;
+      if (friendListFilter==="requested") return row.status==="pending" && row.requested_by===currentUser.id;
+      return true;
+    }).sort((a,b)=>{
+      const aid=a.user_a===currentUser.id?a.user_b:a.user_a;
+      const bid=b.user_a===currentUser.id?b.user_b:b.user_a;
+      const an=(friendshipProfiles[aid]?.display_name||friendshipProfiles[aid]?.username||"").toLocaleLowerCase();
+      const bn=(friendshipProfiles[bid]?.display_name||friendshipProfiles[bid]?.username||"").toLocaleLowerCase();
+      return an.localeCompare(bn);
+    });
+    const counts = {
+      all:friendships.length,
+      friends:friendships.filter(row=>row.status==="accepted").length,
+      pending:friendships.filter(row=>row.status==="pending"&&row.requested_by!==currentUser.id).length,
+      requested:friendships.filter(row=>row.status==="pending"&&row.requested_by===currentUser.id).length
     };
-    target.innerHTML = '<div class="friend-list-heading">Friends · '+accepted.length+'</div>'+(accepted.map(row=>rowHtml(row)).join("")||'<p class="section-note">Your friend list is empty for now.</p>');
+    const rowHtml = row => {
+      const id=row.user_a===currentUser.id?row.user_b:row.user_a;
+      const person=friendshipProfiles[id]||{};
+      const name=person.display_name||person.username||"Member";
+      const avatar=person.avatar_url?'<img src="'+escapeHtml(person.avatar_url)+'" alt="">':escapeHtml(initials(name));
+      const incoming=row.status==="pending"&&row.requested_by!==currentUser.id;
+      const outgoing=row.status==="pending"&&row.requested_by===currentUser.id;
+      const action=incoming?"accept":outgoing?"cancel":"message";
+      const label=incoming?"Approve":outgoing?"Cancel request":"Message";
+      return '<div class="friend-person-row"><div class="friend-person-avatar">'+avatar+'</div><div class="friend-person-copy"><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(person.username||"")+'</small></div><button class="friend-primary-action" data-friend-action="'+action+'" data-friendship-id="'+row.id+'" data-user-id="'+id+'">'+label+'</button><button class="friend-remove-action" aria-label="Remove '+escapeHtml(name)+'" title="Remove" data-friend-action="remove" data-friendship-id="'+row.id+'" data-user-id="'+id+'">×</button></div>';
+    };
+    target.innerHTML='<div class="friend-filter-tabs">'+filters.map(key=>'<button type="button" data-friend-filter="'+key+'" class="'+(friendListFilter===key?"active":"")+'">'+key[0].toUpperCase()+key.slice(1)+' <span>'+counts[key]+'</span></button>').join("")+'</div><div class="friend-people-list">'+(matching.map(rowHtml).join("")||'<p class="section-note">Nothing here yet.</p>')+'</div>';
   }
   renderFriendNotifications();
 }
@@ -843,6 +867,7 @@ async function performFriendAction(button) {
     if (error) throw error;
     notice("Friend request accepted.");
   } else if (action==="cancel" || action==="remove") {
+    if (action==="remove" && !window.confirm("Remove this person from your friends?")) return;
     const {error} = await supabase.from("friendships").delete().eq("id",rowId);
     if (error) throw error;
     notice(action==="remove" ? "Friend removed." : "Request removed.");
@@ -898,6 +923,12 @@ async function boot() {
   $("sectionView").addEventListener("click", async event => {
     const openSectionButton = event.target.closest("[data-open-section]");
     if (openSectionButton) { switchSection(openSectionButton.dataset.openSection); return; }
+    const friendFilter = event.target.closest("[data-friend-filter]");
+    if (friendFilter) {
+      friendListFilter = friendFilter.dataset.friendFilter;
+      await loadFriendships();
+      return;
+    }
     const profileTab = event.target.closest("[data-profile-tab]");
     if (profileTab) {
       const tab = profileTab.dataset.profileTab;
