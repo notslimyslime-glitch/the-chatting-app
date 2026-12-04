@@ -639,7 +639,7 @@ async function renderSection(section) {
     const username = currentProfile?.username || "";
     view.innerHTML = `
       <div class="profile-page">
-        <div class="profile-banner" ${currentProfile?.banner_url ? 'style="background-image:url(&quot;' + escapeHtml(currentProfile.banner_url) + '&quot;)"' : ""}><button class="profile-banner-close" type="button" data-open-section="chats" aria-label="Back to chats">×</button></div>
+        <div class="profile-banner" style="background-color:${escapeHtml(currentProfile?.banner_color || "#24242a")};${currentProfile?.banner_url ? `background-image:url("${escapeHtml(currentProfile.banner_url)}")` : ""}"><button class="profile-banner-close" type="button" data-open-section="chats" aria-label="Back to chats">×</button></div>
         <div class="profile-identity">
           <div class="profile-hero-avatar">${currentProfile?.avatar_url ? '<img src="' + escapeHtml(currentProfile.avatar_url) + '" alt="Profile photo">' : escapeHtml(initials(name))}</div>
           <h1>${escapeHtml(name)}</h1><div class="profile-handle">@${escapeHtml(username)}</div>
@@ -669,7 +669,19 @@ async function renderSection(section) {
         <div class="profile-edit-preview"><div class="avatar profile-large">${currentProfile?.avatar_url ? '<img src="' + escapeHtml(currentProfile.avatar_url) + '" alt="Profile photo">' : escapeHtml(initials(name))}</div><div><strong>${escapeHtml(name)}</strong><small>@${escapeHtml(username)}</small></div></div>
         <div class="profile-image-pickers">
           <label class="section-field">Profile photo<input id="profileAvatarFile" type="file" accept="image/*"></label>
-          <label class="section-field">Profile banner<input id="profileBannerFile" type="file" accept="image/*"></label>
+          <label class="section-field">Profile banner image<input id="profileBannerFile" type="file" accept="image/*"></label>
+        </div>
+        <div class="banner-editor">
+          <div class="banner-preview-stage" id="bannerPreviewStage" style="background-color:${escapeHtml(currentProfile?.banner_color || "#24242a")};${currentProfile?.banner_url ? `background-image:url("${escapeHtml(currentProfile.banner_url)}")` : ""}">
+            <div class="banner-safe-tv"><span>TV</span></div>
+            <div class="banner-safe-desktop"><span>Desktop</span></div>
+            <div class="banner-safe-all"><span>All devices</span></div>
+          </div>
+          <div class="banner-color-row">
+            <label class="section-field">Solid banner colour<input id="profileBannerColor" type="color" value="${escapeHtml(currentProfile?.banner_color || "#24242a")}"></label>
+            <button class="section-btn secondary" id="useSolidBanner" type="button">Use solid colour</button>
+          </div>
+          <button class="section-btn secondary banner-reset" id="useProfileAmbient" type="button">Use my profile photo's colour</button>
         </div>
         <label class="section-field">Display name<input id="profileDisplayName" aria-label="Display name" value="${escapeHtml(name)}" maxlength="40" placeholder="Your display name"></label>
         <label class="section-field">Bio<textarea id="profileBio" maxlength="160" placeholder="A little about you">${escapeHtml(currentProfile?.bio||"")}</textarea></label>
@@ -685,6 +697,22 @@ let activePublicProfileId = null;
 let currentSection = "chats";
 let profileReturnSection = "chats";
 
+async function sampleFileColor(file) {
+  const bitmap=await createImageBitmap(file),canvas=document.createElement("canvas");canvas.width=24;canvas.height=24;
+  const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(bitmap,0,0,24,24);bitmap.close();
+  const d=ctx.getImageData(0,0,24,24).data;let r=0,g=0,b=0,n=0;
+  for(let i=0;i<d.length;i+=4){if(d[i+3]<100)continue;r+=d[i];g+=d[i+1];b+=d[i+2];n++;}
+  return n?"#"+[r/n,g/n,b/n].map(v=>Math.round(v).toString(16).padStart(2,"0")).join(""):"#24242a";
+}
+async function sampleImageColor(url) {
+  const img=new Image();img.crossOrigin="anonymous";img.src=url;
+  await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;});
+  const canvas=document.createElement("canvas");canvas.width=24;canvas.height=24;
+  const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0,24,24);
+  const d=ctx.getImageData(0,0,24,24).data;let r=0,g=0,b=0,n=0;
+  for(let i=0;i<d.length;i+=4){if(d[i+3]<100)continue;r+=d[i];g+=d[i+1];b+=d[i+2];n++;}
+  return n?"#"+[r/n,g/n,b/n].map(v=>Math.round(v).toString(16).padStart(2,"0")).join(""):"#24242a";
+}
 function pairFor(userId) {
   return [currentUser.id,userId].sort();
 }
@@ -843,7 +871,7 @@ async function showPublicProfile(userId) {
   const target = $("publicProfileView");
   if (!target) return;
   target.innerHTML = '<div class="profile-skeleton" aria-label="Loading profile"><div class="skeleton-banner"></div><div class="skeleton-profile-body"><div class="skeleton-avatar"></div><div class="skeleton-line skeleton-name"></div><div class="skeleton-line skeleton-handle"></div><div class="skeleton-line skeleton-bio"></div><div class="skeleton-line skeleton-bio short"></div><div class="skeleton-line skeleton-mutual"></div></div><div class="skeleton-actions"><div class="skeleton-button"></div><div class="skeleton-button small"></div></div></div>';
-  const {data:person,error} = await supabase.from("profiles").select("id,username,display_name,avatar_url,banner_url,bio").eq("id",userId).maybeSingle();
+  const {data:person,error} = await supabase.from("profiles").select("id,username,display_name,avatar_url,banner_url,banner_color,bio").eq("id",userId).maybeSingle();
   if (error || !person) { target.textContent = "Profile not found."; return; }
   const pair = pairFor(person.id);
   const {data:relation,error:relationError} = await supabase.from("friendships").select("*").eq("user_a",pair[0]).eq("user_b",pair[1]).maybeSingle();
@@ -852,7 +880,7 @@ async function showPublicProfile(userId) {
   if (mutualError) console.warn("Mutual friends unavailable:",mutualError.message);
   const name = person.display_name || person.username;
   const photo = person.avatar_url ? '<img src="'+escapeHtml(person.avatar_url)+'" alt="">' : escapeHtml(initials(name));
-  const banner = person.banner_url ? 'style="background-image:url(&quot;'+escapeHtml(person.banner_url)+'&quot;)"' : "";
+  const banner = 'style="background-color:'+escapeHtml(person.banner_color||"#24242a")+';'+(person.banner_url?'background-image:url(&quot;'+escapeHtml(person.banner_url)+'&quot;)':'')+'"';
   const accepted = relation?.status === "accepted";
   let action = "send", label = "Add Friend";
   if (accepted) { action = "message"; label = "Message"; }
@@ -1008,6 +1036,21 @@ async function boot() {
       localStorage.setItem("cc-reduce-motion",document.body.dataset.reduceMotion);
       $("appearanceStatus").textContent = "Saved ✓";
     }
+    if (event.target.id === "useSolidBanner") {
+      const color=$("profileBannerColor")?.value || "#24242a";
+      const {error}=await supabase.from("profiles").update({banner_url:null,banner_color:color}).eq("id",currentUser.id);
+      if(error) return notice(error.message);
+      Object.assign(currentProfile,{banner_url:null,banner_color:color});
+      renderProfile(); renderSection("profile"); notice("Solid banner colour saved."); return;
+    }
+    if (event.target.id === "useProfileAmbient") {
+      const color=currentProfile?.avatar_url ? await sampleImageColor(currentProfile.avatar_url).catch(()=>null) : null;
+      const fallback=color || "#24242a";
+      const {error}=await supabase.from("profiles").update({banner_url:null,banner_color:fallback}).eq("id",currentUser.id);
+      if(error) return notice(error.message);
+      Object.assign(currentProfile,{banner_url:null,banner_color:fallback});
+      renderProfile(); renderSection("profile"); notice("Profile photo colour applied to your banner."); return;
+    }
     if (event.target.id === "saveProfileName") {
       const display_name = $("profileDisplayName").value.trim().slice(0,40);
       if (!display_name) return notice("Enter a display name first.");
@@ -1026,27 +1069,38 @@ async function boot() {
   let peopleSearchTimer = null;
   $("sectionView").addEventListener("change",async event=>{
     const input=event.target;
+    if(input.id==="profileBannerFile"){
+      const file=input.files?.[0],stage=$("bannerPreviewStage");
+      if(file && stage) stage.style.backgroundImage='url("'+URL.createObjectURL(file)+'")';
+    }
     if(!["profileAvatarFile","profileBannerFile"].includes(input.id)) return;
     const file=input.files?.[0];
     if(!file) return;
     if(!file.type.startsWith("image/")) return notice("Choose an image file.");
     if(file.size>10*1024*1024) return notice("Images must be under 10 MB.");
     const column=input.id==="profileAvatarFile"?"avatar_url":"banner_url";
+    const ambientColor=column==="avatar_url" ? await sampleFileColor(file).catch(()=>null) : null;
     const path=currentUser.id+"/"+column+"/"+crypto.randomUUID();
     notice("Uploading photo...");
     const {error:uploadError}=await supabase.storage.from("profile-media").upload(path,file,{contentType:file.type,upsert:false});
     if(uploadError) return notice(uploadError.message);
     const {data}=supabase.storage.from("profile-media").getPublicUrl(path);
     const url=data.publicUrl;
-    const {error}=await supabase.from("profiles").update({[column]:url}).eq("id",currentUser.id);
+    const updates={[column]:url};
+    if(column==="avatar_url" && !currentProfile?.banner_url && ambientColor) updates.banner_color=ambientColor;
+    const {error}=await supabase.from("profiles").update(updates).eq("id",currentUser.id);
     if(error){await supabase.storage.from("profile-media").remove([path]);return notice(error.message);}
     currentProfile[column]=url;
+    if(updates.banner_color) currentProfile.banner_color=updates.banner_color;
     renderProfile();
     const editorPreview=document.querySelector(".profile-edit-preview .avatar");
     if(editorPreview&&column==="avatar_url") editorPreview.innerHTML='<img src="'+escapeHtml(url)+'" alt="Profile photo">';
     notice(column==="avatar_url"?"Profile photo updated.":"Profile banner updated.");
   });
   $("sectionView").addEventListener("input",event=>{
+    if(event.target.id==="profileBannerColor"){
+      const stage=$("bannerPreviewStage"); if(stage) stage.style.backgroundColor=event.target.value; return;
+    }
     if(event.target.id!=="peopleSearchInput") return;
     clearTimeout(peopleSearchTimer);
     peopleSearchTimer=setTimeout(()=>{
