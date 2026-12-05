@@ -910,4 +910,12 @@ body[data-icon-style="solid"] .mobile-nav .ico{stroke-width:2.5}
 .message-sending-label{font-size:10px;}
 .message-sending-clock{display:inline-flex;width:12px;height:12px;align-items:center;justify-content:center;vertical-align:middle;}
 .message-sending-clock svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round;}
+
+/* Keep the sending state explicit on narrow phone layouts too. */
+@media(max-width:760px){
+  .msg.sending .bubble{background:#45454b!important;border:0!important;color:#f5f5f7!important;}
+  .msg.sending .bubble .stamp{display:flex!important;float:none!important;width:100%;margin:5px 0 0!important;justify-content:flex-end!important;align-items:center;gap:3px;color:#e0e0e5!important;}
+  .msg.sending .message-sending-label{display:inline!important;font-size:10px!important;}
+  .msg.sending .message-sending-clock{display:inline-flex!important;flex:none;width:12px;height:12px;}
+}
 </style>
