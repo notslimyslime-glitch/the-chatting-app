@@ -171,8 +171,6 @@ function renderEmptyState() {
   $("activeStatus").textContent = "Find someone and start a conversation";
   $("activeAvatar").textContent = "c.";
   $("messages").innerHTML = '<div class="empty"><div class="big">✉️</div><strong>No conversations yet</strong><p>Use the + button to find someone by username.</p></div>';
-  $("detailName").textContent = "No conversation selected";
-  $("detailStatus").textContent = "Start a new chat";
 }
 async function openConversation(id) {
   activeConversation = id;
@@ -186,10 +184,6 @@ async function openConversation(id) {
   $("activeName").dataset.profileUserId = directProfileId || "";
   $("activeAvatar").dataset.profileUserId = directProfileId || "";
   $("activeStatus").textContent = row.conversations.type === "group" ? "Group conversation" : (row.otherProfile?.username ? "@" + row.otherProfile.username : "Private conversation");
-  $("detailName").textContent = row.label;
-  $("detailStatus").textContent = row.conversations.type === "group" ? "Group" : (row.otherProfile?.username ? "@" + row.otherProfile.username : "Private conversation");
-  const detailAvatar = document.querySelector(".details-person .avatar");
-  if (detailAvatar) detailAvatar.textContent = initials(row.label);
   await markConversationRead(id);
   await loadMessages(id);
   subscribeToMessages(id);
