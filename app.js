@@ -1,4 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { Capacitor } from "@capacitor/core";
+import { Media } from "@capacitor-community/media";
+import { initLocalStore, cacheMessages, getCachedMessages, getNewestCachedMessageTime } from "./native-store.js";
 
 const SUPABASE_URL = "https://kwaysvwqssqjlvcpamhh.supabase.co";
 const SUPABASE_KEY = "sb_publishable_XU18u2E5oTIsIMXACIPvIQ_Fbwx_6cK";
@@ -273,37 +276,76 @@ function openMediaViewer(source){
   const isVideo=source.tagName==="VIDEO";
   const overlay=document.createElement("div");overlay.className="media-viewer";overlay.setAttribute("role","dialog");overlay.setAttribute("aria-modal","true");
   const close=document.createElement("button");close.className="media-viewer-close";close.type="button";close.setAttribute("aria-label","Close");close.textContent="×";
+  const save=document.createElement("button");save.className="media-viewer-save";save.type="button";save.textContent="Save";save.setAttribute("aria-label","Save to gallery");
+  save.addEventListener("click",async()=>{
+    const path=source.currentSrc||source.src;
+    if(!path)return notice("Media is not ready to save.");
+    save.disabled=true;save.textContent="Saving…";
+    try{
+      const albumsResult=await Media.getAlbums();
+      let album=(albumsResult.albums||[]).find(item=>item.name==="ChitChat");
+      if(!album){await Media.createAlbum({name:"ChitChat"});const refreshed=await Media.getAlbums();album=(refreshed.albums||[]).find(item=>item.name==="ChitChat");}
+      if(!album)throw new Error("Could not create the ChitChat gallery album.");
+      const options={path,albumIdentifier:album.identifier,fileName:"ChitChat-"+Date.now()};
+      if(isVideo)await Media.saveVideo(options);else await Media.savePhoto(options);
+      notice("Saved to your ChitChat gallery!");
+      save.textContent="Saved ✓";
+    }catch(error){console.warn("Gallery save failed:",error);notice(error.message||"Could not save media.");save.disabled=false;save.textContent="Save";}
+  });
   const media=document.createElement(isVideo?"video":"img");media.className="media-viewer-content";media.src=source.currentSrc||source.src;media.alt=source.alt||"Shared media";
   if(isVideo){media.controls=true;media.autoplay=true;media.playsInline=true;media.muted=source.muted;}
   const dismiss=()=>{if(isVideo)media.pause();if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});overlay.remove();document.removeEventListener("keydown",onKey);};
   const onKey=e=>{if(e.key==="Escape")dismiss();};
   close.addEventListener("click",dismiss);overlay.addEventListener("click",e=>{if(e.target===overlay)dismiss();});
+  if(Capacitor.isNativePlatform())overlay.append(save);
   overlay.append(close,media);document.body.appendChild(overlay);document.addEventListener("keydown",onKey);
   if(isVideo){media.play().catch(()=>{});if(overlay.requestFullscreen)overlay.requestFullscreen().catch(()=>{});}
 }
 async function renderMessage(message){if(hiddenMessageIds().has(message.id))return null;const mine=message.sender_id===currentUser.id,sender=profilesById[message.sender_id]||(mine?currentProfile:null),name=sender?.display_name||sender?.username||(mine?"You":"Member"),box=document.createElement("div");box.className="msg"+(mine?" mine":"")+([ "image","video" ].includes(message.message_type)?" has-media":"");box.dataset.messageId=message.id;box.dataset.createdAt=message.created_at;box.dataset.senderId=message.sender_id;const avatar=document.createElement("div");avatar.className="avatar"+(mine?"":" purple");avatar.innerHTML=sender?.avatar_url?'<img src="'+escapeHtml(sender.avatar_url)+'" alt="">':escapeHtml(initials(name));const bubble=document.createElement("div");bubble.className="bubble";if(message.reply_to_message_id){const original=messagesById[message.reply_to_message_id],q=document.createElement("button");q.type="button";q.className="reply-quote";q.textContent=original?((profilesById[original.sender_id]?.display_name||profilesById[original.sender_id]?.username||"Message")+": "+(original.body||"Attachment").replace(/\\s+/g," ").slice(0,48)+" …"):"Original message …";q.onclick=()=>jumpToMessage(message.reply_to_message_id);bubble.appendChild(q);}if(message.message_type==="sticker"){const st=document.createElement("div");st.className="sticker";st.textContent=message.body;bubble.appendChild(st);}else if(["image","video"].includes(message.message_type)&&(message.attachment_url||message.localPreviewUrl)){let mediaUrl=message.localPreviewUrl||null;if(!mediaUrl){const {data,error}=await supabase.storage.from("chat-uploads").createSignedUrl(message.attachment_url,3600);if(!error&&data?.signedUrl)mediaUrl=data.signedUrl;}if(mediaUrl){const media=document.createElement(message.message_type==="image"?"img":"video");media.src=mediaUrl;media.alt="Shared media";media.className="chat-media";if(message.message_type==="video"){media.controls=true;media.playsInline=true;media.preload="metadata";}media.addEventListener("click",()=>openMediaViewer(media));bubble.appendChild(media);}else bubble.append("Attachment unavailable");if(message.body){const cap=document.createElement("div");cap.textContent=message.body;bubble.appendChild(cap);}}else bubble.append(document.createTextNode(message.body||""));const stamp=document.createElement("span");stamp.className="stamp";const row=conversations.find(x=>x.conversation_id===activeConversation),others=(row?.members||[]).filter(x=>x.user_id!==currentUser.id),read=mine&&others.length&&others.every(x=>x.last_read_at&&new Date(x.last_read_at)>=new Date(message.created_at));stamp.textContent=new Date(message.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});if(mine&&message.sending){const state=document.createElement("span");state.className="message-sending-label";state.textContent=" · Sending";const clock=document.createElement("span");clock.className="message-sending-clock";clock.setAttribute("aria-label","Sending");clock.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.1"></circle><path d="M8 4.5V8l2.3 1.4"></path></svg>';stamp.append(state,clock);box.classList.add("sending");}else{stamp.append(document.createTextNode((mine?(read?" ✓✓":" ✓"):"")+(message.edited_at?" · edited":"")));}bubble.appendChild(stamp);box.append(avatar,bubble);renderReactionList(box,message.id);installMessageGestures(box,message);return box;}
 async function loadMessages(id) {
-  const { data, error } = await supabase.from("messages").select("*")
-    .eq("conversation_id", id).order("created_at", { ascending: true }).limit(150);
-  if (error) throw error;
   const box = $("messages");
-  messagesById = Object.fromEntries((data || []).map(message => [message.id,message]));
-  reactionsByMessage = {};
-  const messageIds = (data || []).map(message => message.id);
-  if (messageIds.length) {
-    const {data:reactionRows,error:reactionError} = await supabase.from("message_reactions").select("message_id,user_id,emoji").in("message_id",messageIds);
-    if (reactionError) console.warn("Could not load reactions:",reactionError.message);
-    for (const reaction of reactionRows || []) (reactionsByMessage[reaction.message_id] ||= []).push(reaction);
+  let cached = [];
+  try { cached = await getCachedMessages(id, 150); } catch (e) { console.warn("Local chat cache unavailable:", e); }
+  const renderRows = async rows => {
+    messagesById = Object.fromEntries(rows.map(message => [message.id,message]));
+    reactionsByMessage = {};
+    const messageIds = rows.map(message => message.id);
+    if (messageIds.length) {
+      const {data:reactionRows,error:reactionError} = await supabase.from("message_reactions").select("message_id,user_id,emoji").in("message_id",messageIds);
+      if (reactionError) console.warn("Could not load reactions:",reactionError.message);
+      for (const reaction of reactionRows || []) (reactionsByMessage[reaction.message_id] ||= []).push(reaction);
+    }
+    box.innerHTML = '<div class="day">YOUR CONVERSATION</div>';
+    applyChatWallpaper(id);
+    for (const message of rows) {
+      const node = await renderMessage(message);
+      if (!node) continue;
+      node.dataset.messageId = message.id;
+      box.appendChild(node);
+    }
+    box.scrollTop = box.scrollHeight;
+  };
+  if (cached.length) await renderRows(cached);
+  try {
+    const newest = await getNewestCachedMessageTime(id);
+    let query = supabase.from("messages").select("*").eq("conversation_id", id);
+    if (newest) {
+      query = query.gt("created_at", newest).order("created_at", {ascending:true}).limit(500);
+    } else {
+      query = query.order("created_at", {ascending:false}).limit(150);
+    }
+    const {data,error} = await query;
+    if (error) throw error;
+    const remoteRows = newest ? (data || []) : (data || []).reverse();
+    if (remoteRows.length) await cacheMessages(remoteRows);
+    const merged = new Map(cached.map(message => [message.id,message]));
+    for (const message of remoteRows) merged.set(message.id,message);
+    const rows = [...merged.values()].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)).slice(-150);
+    await renderRows(rows);
+  } catch (error) {
+    if (!cached.length) throw error;
+    console.warn("Showing locally saved messages while sync is unavailable:", error.message);
   }
-  box.innerHTML = '<div class="day">YOUR CONVERSATION</div>';
-  applyChatWallpaper(id);
-  for (const message of data || []) {
-    const node = await renderMessage(message);
-    if (!node) continue;
-    node.dataset.messageId = message.id;
-    box.appendChild(node);
-  }
-  box.scrollTop = box.scrollHeight;
 }
 async function markConversationRead(id) {
   const readAt = new Date().toISOString();
@@ -374,6 +416,7 @@ function subscribeToMessages(id) {
       }
       if (activeConversation === id) {
         messagesById[msg.id] = msg;
+        cacheMessages([msg]).catch(error => console.warn("Could not cache incoming message:", error));
         await markConversationRead(id);
         const box = $("messages");
         if (!box.querySelector('[data-message-id="' + msg.id + '"]')) {
@@ -437,6 +480,7 @@ async function sendMessage(body, type = "text", attachmentUrl = null, pendingNod
         }
       }
       messagesById[data.id] = data;
+      cacheMessages([data]).catch(error => console.warn("Could not cache sent message:", error));
     } else if (optimistic.localPreviewUrl) {
       URL.revokeObjectURL(optimistic.localPreviewUrl);
     }
@@ -1455,6 +1499,7 @@ async function startApp() {
     const {data:{user},error} = await supabase.auth.getUser();
     if (error || !user) { showAuth(); return; }
     currentUser = user;
+    try { await initLocalStore(); } catch (storeError) { console.warn("On-device message storage could not start:", storeError); }
     await ensureProfile();
     renderProfile();
     hideAuth();
