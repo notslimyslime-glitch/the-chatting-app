@@ -1063,35 +1063,43 @@ async function boot() {
   $("appRoot").classList.add("auth-locked");
   $("authForm").addEventListener("submit", async event => {
     event.preventDefault();
-    const mode = $("authMode").value;
     const username = $("authUsername").value.trim().toLowerCase();
     const password = $("authPassword").value;
     if (!/^[a-z0-9_]{3,24}$/.test(username)) return setAuthMessage("Use 3–24 characters: lowercase letters, numbers, or underscores.", true);
     const email = username + "@users.chitchat.invalid";
     $("authSubmit").disabled = true;
-    setAuthMessage(mode === "signup" ? "Creating your account..." : "Signing you in...");
+    setAuthMessage("Checking username...");
     try {
-      if (mode === "signup") {
-        const {data,error} = await supabase.auth.signUp({email,password,options:{data:{username,display_name:username}}});
-        if (error) throw error;
-        if (!data.session) {
+      const { data: existingProfile, error: lookupError } = await supabase
+        .from("profiles").select("id").eq("username", username).maybeSingle();
+      if (lookupError) throw lookupError;
+
+      if (existingProfile) {
+        setAuthMessage("Account found. Signing you in...");
+        const { error } = await supabase.auth.signInWithPassword({email,password});
+        if (error) throw new Error("That username already exists, but the password is incorrect.");
+      } else {
+        setAuthMessage("Username is available. Creating your account...");
+        const { data, error } = await supabase.auth.signUp({
+          email, password, options: { data: { username, display_name: username } }
+        });
+        if (error) {
+          // Handles a rare account created before its profile was saved, or a simultaneous signup.
+          if (/already registered|already exists|user already/i.test(error.message || "")) {
+            setAuthMessage("Account found. Checking your password...");
+            const login = await supabase.auth.signInWithPassword({email,password});
+            if (login.error) throw new Error("That username is already registered, but the password is incorrect.");
+          } else {
+            throw error;
+          }
+        } else if (!data.session) {
           setAuthMessage("Account created, but instant sign-in is disabled. The project owner must turn off email confirmations in Supabase Auth settings.");
           return;
         }
-      } else {
-        const {error} = await supabase.auth.signInWithPassword({email,password});
-        if (error) throw error;
       }
       await startApp();
     } catch (e) { setAuthMessage(e.message || "Authentication failed.", true); }
     finally { $("authSubmit").disabled = false; }
-  });
-  $("authModeToggle").addEventListener("click", () => {
-    const signup = $("authMode").value !== "signup";
-    $("authMode").value = signup ? "signup" : "login";
-    $("authSubmit").textContent = signup ? "Create account" : "Sign in";
-    $("authModeToggle").textContent = signup ? "Already have an account? Sign in" : "New here? Create an account";
-    setAuthMessage("");
   });
 
   document.querySelectorAll("[data-section]").forEach(button => button.addEventListener("click", () => switchSection(button.dataset.section)));
