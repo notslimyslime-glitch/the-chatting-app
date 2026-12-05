@@ -417,6 +417,7 @@ async function sendMessage(body, type = "text", attachmentUrl = null, pendingNod
       const serverNode = currentBox?.querySelector('[data-message-id="' + data.id + '"]');
       if (serverNode) {
         optimisticNode?.remove();
+        if (optimistic.localPreviewUrl) URL.revokeObjectURL(optimistic.localPreviewUrl);
       } else if (optimisticNode) {
         optimisticNode.dataset.messageId = data.id;
         optimisticNode.dataset.createdAt = data.created_at;
