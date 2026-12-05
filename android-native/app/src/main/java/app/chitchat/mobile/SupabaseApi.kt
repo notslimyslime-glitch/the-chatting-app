@@ -38,6 +38,17 @@ data class ConversationPreview(
     val unread: Boolean
 )
 
+data class NativeMessage(
+    val id: String,
+    val conversationId: String,
+    val senderId: String,
+    val body: String,
+    val messageType: String,
+    val attachmentUrl: String?,
+    val createdAt: String,
+    val editedAt: String?
+)
+
 class SupabaseApi(context: Context) {
     private val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
@@ -242,6 +253,71 @@ class SupabaseApi(context: Context) {
                 unread = false
             )
         }
+    }
+
+    suspend fun loadMessages(session: NativeSession, conversationId: String): List<NativeMessage> {
+        val response = request(
+            HttpMethod.Get,
+            "/rest/v1/messages?select=id,conversation_id,sender_id,body,message_type,attachment_url,created_at,edited_at&conversation_id=eq.$conversationId&order=created_at.asc&limit=200",
+            session
+        )
+        return Json.parseToJsonElement(response).jsonArray.map { element ->
+            val row = element.jsonObject
+            NativeMessage(
+                id = row["id"]!!.jsonPrimitive.content,
+                conversationId = row["conversation_id"]!!.jsonPrimitive.content,
+                senderId = row["sender_id"]!!.jsonPrimitive.content,
+                body = row["body"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                messageType = row["message_type"]?.jsonPrimitive?.contentOrNull ?: "text",
+                attachmentUrl = row["attachment_url"]?.jsonPrimitive?.contentOrNull,
+                createdAt = row["created_at"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                editedAt = row["edited_at"]?.jsonPrimitive?.contentOrNull
+            )
+        }
+    }
+
+    suspend fun sendTextMessage(
+        session: NativeSession,
+        conversationId: String,
+        text: String
+    ): NativeMessage {
+        val clean = text.trim()
+        require(clean.isNotEmpty()) { "Write a message first." }
+        require(clean.length <= 10000) { "That message is too long." }
+        val response = request(
+            HttpMethod.Post,
+            "/rest/v1/messages",
+            session,
+            buildJsonObject {
+                put("conversation_id", conversationId)
+                put("sender_id", session.userId)
+                put("body", clean)
+                put("message_type", "text")
+            },
+            prefer = "return=representation"
+        )
+        return Json.parseToJsonElement(response).jsonArray.first().jsonObject.let { row ->
+            NativeMessage(
+                id = row["id"]!!.jsonPrimitive.content,
+                conversationId = row["conversation_id"]!!.jsonPrimitive.content,
+                senderId = row["sender_id"]!!.jsonPrimitive.content,
+                body = row["body"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                messageType = row["message_type"]?.jsonPrimitive?.contentOrNull ?: "text",
+                attachmentUrl = row["attachment_url"]?.jsonPrimitive?.contentOrNull,
+                createdAt = row["created_at"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                editedAt = row["edited_at"]?.jsonPrimitive?.contentOrNull
+            )
+        }
+    }
+
+    suspend fun markConversationRead(session: NativeSession, conversationId: String) {
+        request(
+            HttpMethod.Patch,
+            "/rest/v1/conversation_members?conversation_id=eq.$conversationId&user_id=eq.${session.userId}",
+            session,
+            buildJsonObject { put("last_read_at", java.time.Instant.now().toString()) },
+            prefer = "return=minimal"
+        )
     }
 
     private suspend fun request(
