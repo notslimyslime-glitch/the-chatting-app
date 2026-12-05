@@ -1064,32 +1064,31 @@ async function boot() {
     $("authSubmit").disabled = true;
     setAuthMessage("Checking username...");
     try {
-      const { data: existingProfile, error: lookupError } = await supabase
-        .from("profiles").select("id").eq("username", username).maybeSingle();
-      if (lookupError) throw lookupError;
+      // Authenticate first so the public sign-in screen never needs direct access to profiles.
+      const login = await supabase.auth.signInWithPassword({email,password});
+      if (login.error) {
+        if (!/invalid login credentials|invalid email or password/i.test(login.error.message || "")) throw login.error;
 
-      if (existingProfile) {
-        setAuthMessage("Account found. Signing you in...");
-        const { error } = await supabase.auth.signInWithPassword({email,password});
-        if (error) throw new Error("That username already exists, but the password is incorrect.");
-      } else {
-        setAuthMessage("Username is available. Creating your account...");
+        setAuthMessage("Username not found. Creating your account...");
         const { data, error } = await supabase.auth.signUp({
           email, password, options: { data: { username, display_name: username } }
         });
         if (error) {
-          // Handles a rare account created before its profile was saved, or a simultaneous signup.
           if (/already registered|already exists|user already/i.test(error.message || "")) {
-            setAuthMessage("Account found. Checking your password...");
-            const login = await supabase.auth.signInWithPassword({email,password});
-            if (login.error) throw new Error("That username is already registered, but the password is incorrect.");
-          } else {
-            throw error;
+            throw new Error("That username already exists, but the password is incorrect.");
           }
-        } else if (!data.session) {
+          throw error;
+        }
+        // Supabase may intentionally return an empty identities list for an existing email.
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          throw new Error("That username already exists, but the password is incorrect.");
+        }
+        if (!data.session) {
           setAuthMessage("Account created, but instant sign-in is disabled. The project owner must turn off email confirmations in Supabase Auth settings.");
           return;
         }
+      } else {
+        setAuthMessage("Signing you in...");
       }
       await startApp();
     } catch (e) { setAuthMessage(e.message || "Authentication failed.", true); }
