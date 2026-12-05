@@ -124,7 +124,9 @@ private fun ChitChatRoot(api: SupabaseApi) {
     }
 
     if (selectedConversation != null) {
-        NativeChatPlaceholder(
+        NativeChatScreen(
+            api = api,
+            session = activeSession,
             conversation = selectedConversation!!,
             onBack = { selectedConversation = null }
         )
@@ -424,26 +426,176 @@ private fun NativeComingSoon(title: String, body: String) {
 }
 
 @Composable
-private fun NativeChatPlaceholder(conversation: ConversationPreview, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Ink)) {
+private fun NativeChatScreen(
+    api: SupabaseApi,
+    session: NativeSession,
+    conversation: ConversationPreview,
+    onBack: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var messages by remember(conversation.id) { mutableStateOf<List<NativeMessage>>(emptyList()) }
+    var draft by remember(conversation.id) { mutableStateOf("") }
+    var loading by remember(conversation.id) { mutableStateOf(true) }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+
+    LaunchedEffect(conversation.id) {
+        try {
+            messages = api.loadMessages(session, conversation.id)
+            api.markConversationRead(session, conversation.id)
+        } catch (e: Exception) {
+            error = e.message ?: "Couldn't load messages."
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) listState.animateScrollToItem(0)
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(Ink).imePadding()
+    ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("‹", color = Sage, fontSize = 30.sp, modifier = Modifier.clickable(onClick = onBack))
+            Text("‹", color = Sage, fontSize = 31.sp, modifier = Modifier.clickable(onClick = onBack))
             Spacer(Modifier.width(12.dp))
-            Column {
-                Text(conversation.title, color = MainText, fontWeight = FontWeight.SemiBold)
-                Text("Native message view is next", color = Muted, fontSize = 11.sp)
+            Column(Modifier.weight(1f)) {
+                Text(conversation.title, color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(if (conversation.isGroup) "Group conversation" else "Chit Chat", color = Muted, fontSize = 11.sp)
+            }
+            Text(
+                "↻",
+                color = Sage,
+                fontSize = 21.sp,
+                modifier = Modifier.clickable {
+                    scope.launch {
+                        try {
+                            messages = api.loadMessages(session, conversation.id)
+                            error = ""
+                        } catch (e: Exception) {
+                            error = e.message ?: "Refresh failed."
+                        }
+                    }
+                }.padding(8.dp)
+            )
+        }
+        HorizontalDivider(color = Color(0xFF202723), thickness = .7.dp)
+
+        if (loading) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Sage, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+            }
+        } else if (messages.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("✉", color = Sage, fontSize = 34.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Text("Say hello", color = MainText, fontWeight = FontWeight.SemiBold)
+                    Text("Your conversation starts here.", color = Muted, fontSize = 12.sp)
+                }
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                reverseLayout = true,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(messages.asReversed(), key = { it.id }) { item ->
+                    val mine = item.senderId == session.userId
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
+                    ) {
+                        Surface(
+                            color = if (mine) Color(0xFF25483A) else PanelRaised,
+                            shape = RoundedCornerShape(
+                                topStart = 16.dp, topEnd = 16.dp,
+                                bottomEnd = if (mine) 5.dp else 16.dp,
+                                bottomStart = if (mine) 16.dp else 5.dp
+                            ),
+                            modifier = Modifier.widthIn(max = 300.dp)
+                        ) {
+                            Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                                Text(
+                                    when (item.messageType) {
+                                        "image" -> "📷 Photo"
+                                        "video" -> "▶ Video"
+                                        "sticker" -> "Sticker"
+                                        else -> item.body
+                                    },
+                                    color = MainText,
+                                    fontSize = 14.sp
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    item.createdAt.replace("T", " ").take(16).takeLast(5),
+                                    color = if (mine) Color(0xFFB7D2C4) else Muted,
+                                    fontSize = 9.sp,
+                                    modifier = Modifier.align(Alignment.End)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                "This is the native chat screen shell. Message history, sending and realtime are the next build stage.",
-                color = Muted,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(32.dp)
+
+        if (error.isNotBlank()) {
+            Text(error, color = Color(0xFFE6A69C), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+        }
+        Row(
+            Modifier.fillMaxWidth().background(Panel).padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it.take(10000) },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Type a message", color = Muted, fontSize = 13.sp) },
+                shape = RoundedCornerShape(24.dp),
+                singleLine = false,
+                maxLines = 4,
+                colors = fieldColors()
             )
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = {
+                    val text = draft
+                    if (text.isNotBlank() && !sending) {
+                        scope.launch {
+                            sending = true
+                            error = ""
+                            try {
+                                val sent = api.sendTextMessage(session, conversation.id, text)
+                                messages = messages + sent
+                                draft = ""
+                            } catch (e: Exception) {
+                                error = e.message ?: "Message couldn't be sent."
+                            } finally {
+                                sending = false
+                            }
+                        }
+                    }
+                },
+                enabled = draft.isNotBlank() && !sending,
+                modifier = Modifier.size(48.dp),
+                contentPadding = PaddingValues(0.dp),
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = Sage, contentColor = Ink)
+            ) {
+                if (sending) {
+                    CircularProgressIndicator(color = Ink, strokeWidth = 2.dp, modifier = Modifier.size(17.dp))
+                } else {
+                    Text("↑", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }
