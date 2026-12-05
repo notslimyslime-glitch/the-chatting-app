@@ -757,3 +757,40 @@ body[data-icon-style="solid"] .mobile-nav .ico{stroke-width:2.5}
 <section class="messages" id="messages"><div class="empty"><div class="big">✉</div><strong>Select a conversation</strong><p>Your messages will appear here.</p></div></section>
 <div class="composerwrap" id="composerwrap"><div class="reply-preview" id="replyPreview" hidden><div><small>Replying to</small><strong id="replyPreviewText"></strong></div><button id="cancelReplyButton" type="button" aria-label="Cancel reply">×</button></div><div class="attachbar"><input hidden id="photo" type="file" accept="image/*,video/*"></div><form class="composer" id="sendform"><button class="composer-camera" type="button" title="Attach photo or video" aria-label="Attach photo or video" onclick="document.getElementById('photo').click()"><svg class="ico"><use href="#i-image"/></svg></button><input id="messageInput" autocomplete="off" placeholder="Type a message"><button class="send" aria-label="Send message"><svg class="ico"><use href="#i-send"/></svg></button></form><div class="hint">Enter to send · Your messages are synced across your conversations</div></div><section class="section-view" id="sectionView" hidden></section></main><nav class="mobile-nav" id="mobileNav" aria-label="Main navigation"><button class="active" data-section="chats" aria-label="Chats"><svg class="ico"><use href="#i-chat"/></svg><span>Chats</span></button><button data-section="search-people" aria-label="Search people"><svg class="ico"><use href="#i-search"/></svg><span>Search</span></button><button data-section="profile" aria-label="Profile"><svg class="ico"><use href="#i-user"/></svg><span>Profile</span></button></nav></div><div class="story-viewer" id="storyViewer" hidden><div class="story-viewer-card"><button class="story-close" id="storyClose" aria-label="Close story">×</button><div class="story-viewer-user" id="storyViewerUser"></div><div class="story-viewer-body" id="storyViewerBody"></div><div class="story-viewer-actions" id="storyViewerActions"></div></div></div><div class="toast" id="toast"></div>
 <script type="module" src="./app.js"></script></body></html>
+
+/* WhatsApp-inspired mobile message bubbles */
+@media(max-width:760px){
+  .messages{align-items:stretch;gap:10px;padding:14px 12px}
+  .msg,.msg.mine{max-width:88%;width:fit-content;gap:0;align-items:flex-end}
+  .msg>.avatar{display:none!important}
+  .bubble{
+    max-width:calc(100vw - 72px);
+    box-sizing:border-box;
+    padding:9px 12px 7px;
+    background:#202c33;
+    border:0;
+    border-radius:18px 18px 18px 4px;
+    color:#f1f3f4;
+    font-size:15px;
+    line-height:1.38;
+    overflow-wrap:anywhere;
+  }
+  .mine .bubble{
+    background:#075e4b;
+    border:0;
+    border-radius:18px 18px 4px 18px;
+    color:#f4f7f6;
+  }
+  .bubble .stamp{
+    display:inline;
+    float:right;
+    margin:5px 0 0 11px;
+    font-size:10px;
+    line-height:1.2;
+    color:#aebdc2;
+    white-space:nowrap;
+  }
+  .mine .bubble .stamp{color:#9ed5c6}
+  .bubble img,.bubble video{max-width:min(68vw,260px);max-height:230px}
+  .reply-quote{display:block;max-width:100%}
+}
