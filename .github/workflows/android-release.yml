@@ -45,17 +45,33 @@ jobs:
           p.write_text(s)
           PY
 
-      - name: Create one-time release signing key
+      - name: Prepare release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD_SECRET: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS_SECRET: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD_SECRET: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           mkdir -p signing
-          PASS="$(openssl rand -hex 24)"
-          echo "$PASS" > signing/keystore-password.txt
-          keytool -genkeypair -v -keystore signing/chitchat-release.jks -alias chitchat \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass "$PASS" -keypass "$PASS" \
-            -dname "CN=Chit Chat, OU=Mobile, O=Chit Chat, L=NA, S=NA, C=IN"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD_SECRET" ] && [ -n "$KEY_ALIAS_SECRET" ] && [ -n "$KEY_PASSWORD_SECRET" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > signing/chitchat-release.jks
+            PASS="$KEYSTORE_PASSWORD_SECRET"
+            KEY_PASS="$KEY_PASSWORD_SECRET"
+            ALIAS="$KEY_ALIAS_SECRET"
+          else
+            echo "::warning::No persistent signing secrets configured. This build will use a one-time key; future updates will need the same key or a reinstall."
+            PASS="$(openssl rand -hex 24)"
+            KEY_PASS="$PASS"
+            ALIAS="chitchat"
+            keytool -genkeypair -v -keystore signing/chitchat-release.jks -alias "$ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "$KEY_PASS" \
+              -dname "CN=Chit Chat, OU=Mobile, O=Chit Chat, L=NA, S=NA, C=IN"
+          fi
           echo "CHITCHAT_KEYSTORE=$GITHUB_WORKSPACE/signing/chitchat-release.jks" >> "$GITHUB_ENV"
           echo "CHITCHAT_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+          echo "CHITCHAT_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
+          echo "CHITCHAT_KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
 
       - name: Configure release signing
         run: |
@@ -92,7 +108,7 @@ jobs:
           cp signing/chitchat-release.jks release/
           cp signing/keystore-password.txt release/
 
-      - name: Upload release APK and signing key
+      - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
           name: ChitChat-0.1.0-Android-Release
