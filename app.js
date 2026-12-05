@@ -1496,17 +1496,36 @@ async function startApp() {
   if (loader) {
     loader.hidden = false;
     $("loadingTitle").textContent = "Getting things ready";
-    $("loadingDetail").textContent = "Loading your profile and conversations";
+    $("loadingDetail").textContent = "Checking your account";
   }
   try {
     const {data:{user},error} = await supabase.auth.getUser();
     if (error || !user) { showAuth(); return; }
     currentUser = user;
-    try { await initLocalStore(); } catch (storeError) { console.warn("On-device message storage could not start:", storeError); }
-    await ensureProfile();
+
+    // Profile setup must not depend on native SQLite. Some Android devices can
+    // take a while to initialise the local cache, but that should never block sign-in.
+    $("loadingDetail").textContent = "Setting up your profile";
+    let profileTimer;
+    try {
+      await Promise.race([
+        ensureProfile(),
+        new Promise((_, reject) => {
+          profileTimer = setTimeout(() => reject(new Error("Profile setup timed out. Check your internet connection and try again.")), 15000);
+        })
+      ]);
+    } finally {
+      clearTimeout(profileTimer);
+    }
+
     renderProfile();
     hideAuth();
-    $("loadingDetail").textContent = "Syncing your chats and updates";
+
+    // Initialise private on-device storage in the background, after the account
+    // is usable. A native plugin issue must not leave the app on its loading screen.
+    initLocalStore().catch(storeError => console.warn("On-device message storage could not start:", storeError));
+
+    if (loader) $("loadingDetail").textContent = "Syncing your chats and updates";
     await loadConversations();
     await loadStories();
     await loadFriendships();
