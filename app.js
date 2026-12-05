@@ -1485,12 +1485,35 @@ async function boot() {
     }
     e.target.value = "";
   });
-  // Always show the sign-in screen when the app is opened. This avoids
-  // restoring a stale native-device session into profile setup on first launch.
-  // The user enters their username/password, then startApp loads their account.
+  // Ask for credentials only on the first-ever launch of this installation.
+  // After that, restore the saved Supabase session on normal app launches.
+  let hasLaunchedBefore = false;
+  try {
+    hasLaunchedBefore = localStorage.getItem("chitchat_has_launched") === "1";
+    if (!hasLaunchedBefore) localStorage.setItem("chitchat_has_launched", "1");
+  } catch (storageError) {
+    console.warn("Could not read first-launch flag:", storageError);
+  }
+
   currentUser = null;
   currentProfile = null;
-  showAuth();
+  if (hasLaunchedBefore) {
+    const {data:{session}, error} = await supabase.auth.getSession();
+    if (error) {
+      showAuth();
+      setAuthMessage("Could not restore your session. Please sign in.", true);
+    } else if (session) {
+      await startApp();
+    } else {
+      showAuth();
+    }
+  } else {
+    // Do not reuse a session on the first launch. Only clear this device's
+    // local session, not other signed-in devices.
+    await supabase.auth.signOut({scope:"local"}).catch(error => console.warn("Could not clear first-launch session:", error));
+    showAuth();
+  }
+
   supabase.auth.onAuthStateChange((event, session) => {
     if (event === "SIGNED_OUT") { currentUser = null; currentProfile = null; showAuth(); }
   });
