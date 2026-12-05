@@ -85,8 +85,8 @@ jobs:
                   release {
                       storeFile file(System.getenv("CHITCHAT_KEYSTORE"))
                       storePassword System.getenv("CHITCHAT_KEYSTORE_PASSWORD")
-                      keyAlias "chitchat"
-                      keyPassword System.getenv("CHITCHAT_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("CHITCHAT_KEY_ALIAS")
+                      keyPassword System.getenv("CHITCHAT_KEY_PASSWORD")
                   }
               }
           '''
@@ -105,8 +105,6 @@ jobs:
         run: |
           mkdir -p release
           cp android/app/build/outputs/apk/release/app-release.apk release/ChitChat-0.1.0.apk
-          cp signing/chitchat-release.jks release/
-          cp signing/keystore-password.txt release/
 
       - name: Upload signed release APK
         uses: actions/upload-artifact@v4
