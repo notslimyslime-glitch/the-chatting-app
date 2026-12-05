@@ -1062,8 +1062,8 @@ async function performFriendAction(button) {
 }
 
 async function boot() {
-  $("authGate").hidden = false;
-  $("appRoot").classList.add("auth-locked");
+  // Keep the startup loader visible while checking the saved session.
+  // Only reveal the login screen if there is no valid session.
   $("authForm").addEventListener("submit", async event => {
     event.preventDefault();
     const username = $("authUsername").value.trim().toLowerCase();
