@@ -170,7 +170,7 @@ function renderEmptyState() {
   $("activeName").textContent = "Your messages";
   $("activeStatus").textContent = "Find someone and start a conversation";
   $("activeAvatar").textContent = "c.";
-  $("messages").innerHTML = '<div class="empty"><div class="big">✉️</div><strong>No conversations yet</strong><p>Use the + button to find someone by username.</p></div>';
+  $("messages").innerHTML = '<div class="empty"><div class="big">✉️</div><strong>No conversations yet</strong><p>Open Search to find someone by username.</p></div>';
 }
 async function openConversation(id) {
   activeConversation = id;
