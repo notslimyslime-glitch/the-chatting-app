@@ -20,7 +20,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -76,7 +75,7 @@ jobs:
               }
           '''
           s = s.replace("android {", "android {\n" + signing, 1)
-          s, count = re.subn(r'(release\\s*\\{)', r'\\1\n            signingConfig signingConfigs.release', s, count=1)
+          s, count = re.subn(r'(buildTypes\s*\{\s*release\s*\{)', r'\1\n            signingConfig signingConfigs.release', s, count=1)
           if count != 1:
               raise SystemExit("Could not configure the Android release signing block.")
           p.write_text(s)
