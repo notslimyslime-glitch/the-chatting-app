@@ -691,7 +691,7 @@ async function renderSection(section) {
           <div class="profile-info-card"><h3>Your account</h3><div class="profile-info-line"><span>Username</span><strong>@${escapeHtml(username)}</strong></div><div class="profile-info-line"><span>Display name</span><strong>${escapeHtml(name)}</strong></div></div>
           <div class="profile-shortcuts">
             <button class="profile-shortcut" type="button" data-open-section="friends"><svg class="ico"><use href="#i-users"/></svg> Friends</button>
-            <button class="profile-shortcut" type="button" data-open-section="settings"><svg class="ico"><use href="#i-settings"/></svg> Settings</button>
+
           </div>
           <div class="profile-info-card" style="margin-top:13px"><h3>About</h3><p class="own-profile-bio">${escapeHtml(currentProfile?.bio || "No bio yet.")}</p></div>
         </div>
