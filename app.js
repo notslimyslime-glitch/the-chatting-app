@@ -1485,10 +1485,14 @@ async function boot() {
     }
     e.target.value = "";
   });
-  const {data:{session}} = await supabase.auth.getSession();
-  if (session) await startApp();
+  // Always show the sign-in screen when the app is opened. This avoids
+  // restoring a stale native-device session into profile setup on first launch.
+  // The user enters their username/password, then startApp loads their account.
+  currentUser = null;
+  currentProfile = null;
+  showAuth();
   supabase.auth.onAuthStateChange((event, session) => {
-    if (event === "SIGNED_OUT") { currentUser = null; showAuth(); }
+    if (event === "SIGNED_OUT") { currentUser = null; currentProfile = null; showAuth(); }
   });
 }
 async function startApp() {
