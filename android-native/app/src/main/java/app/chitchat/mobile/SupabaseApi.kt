@@ -1,0 +1,304 @@
+package app.chitchat.mobile
+
+import android.content.Context
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.android.Android
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.*
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.*
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.json.*
+import java.util.Locale
+
+data class NativeSession(
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresAt: Long,
+    val userId: String,
+    val email: String
+)
+
+data class NativeProfile(
+    val id: String,
+    val username: String,
+    val displayName: String,
+    val bio: String = "",
+    val avatarUrl: String? = null,
+    val bannerUrl: String? = null
+)
+
+data class ConversationPreview(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val isGroup: Boolean,
+    val unread: Boolean
+)
+
+class SupabaseApi(context: Context) {
+    private val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
+    private val publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
+    private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+    private val client = HttpClient(Android) {
+        install(ContentNegotiation) { json(json) }
+    }
+    private val preferences = EncryptedSharedPreferences.create(
+        context,
+        "chitchat_secure_session",
+        MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+    )
+
+    fun savedSession(): NativeSession? {
+        val token = preferences.getString("access_token", null) ?: return null
+        val refresh = preferences.getString("refresh_token", null) ?: return null
+        val userId = preferences.getString("user_id", null) ?: return null
+        return NativeSession(
+            accessToken = token,
+            refreshToken = refresh,
+            expiresAt = preferences.getLong("expires_at", 0L),
+            userId = userId,
+            email = preferences.getString("email", "").orEmpty()
+        )
+    }
+
+    private fun saveSession(session: NativeSession) {
+        preferences.edit()
+            .putString("access_token", session.accessToken)
+            .putString("refresh_token", session.refreshToken)
+            .putString("user_id", session.userId)
+            .putString("email", session.email)
+            .putLong("expires_at", session.expiresAt)
+            .apply()
+    }
+
+    fun clearSession() {
+        preferences.edit().clear().apply()
+    }
+
+    suspend fun restoreSession(): NativeSession? {
+        val current = savedSession() ?: return null
+        if (current.expiresAt > System.currentTimeMillis() / 1000L + 90L) return current
+        return try {
+            val response = client.post("$baseUrl/auth/v1/token?grant_type=refresh_token") {
+                header("apikey", publishableKey)
+                contentType(ContentType.Application.Json)
+                setBody(buildJsonObject { put("refresh_token", current.refreshToken) })
+            }
+            val body = response.bodyAsText()
+            if (!response.status.isSuccess()) {
+                clearSession()
+                null
+            } else {
+                parseSession(Json.parseToJsonElement(body).jsonObject).also(::saveSession)
+            }
+        } catch (_: Exception) {
+            current
+        }
+    }
+
+    suspend fun signInOrCreate(usernameInput: String, password: String): NativeSession {
+        val username = usernameInput.trim().lowercase(Locale.ROOT)
+        require(username.matches(Regex("[a-z0-9_]{3,24}"))) {
+            "Use 3 to 24 letters, numbers or underscores for your username."
+        }
+        require(password.length >= 8) { "Password must be at least 8 characters." }
+        val email = "$username@users.chitchat.invalid"
+
+        val login = client.post("$baseUrl/auth/v1/token?grant_type=password") {
+            header("apikey", publishableKey)
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject {
+                put("email", email)
+                put("password", password)
+            })
+        }
+        val loginText = login.bodyAsText()
+        if (login.status.isSuccess()) {
+            return parseSession(Json.parseToJsonElement(loginText).jsonObject).also(::saveSession)
+        }
+
+        val signup = client.post("$baseUrl/auth/v1/signup") {
+            header("apikey", publishableKey)
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject {
+                put("email", email)
+                put("password", password)
+                putJsonObject("data") {
+                    put("username", username)
+                    put("display_name", username)
+                }
+            })
+        }
+        val signupText = signup.bodyAsText()
+        if (!signup.status.isSuccess()) {
+            val message = errorMessage(signupText)
+            throw IllegalStateException(
+                if (message.contains("already", ignoreCase = true) || message.contains("registered", ignoreCase = true))
+                    "That username already has an account. Check the password and try again."
+                else message
+            )
+        }
+        val signupJson = Json.parseToJsonElement(signupText).jsonObject
+        if (signupJson["access_token"] == null) {
+            throw IllegalStateException("Account created. This project requires email confirmation before sign-in.")
+        }
+        return parseSession(signupJson).also(::saveSession)
+    }
+
+    suspend fun ensureProfile(session: NativeSession): NativeProfile {
+        val existingText = request(
+            HttpMethod.Get,
+            "/rest/v1/profiles?select=id,username,display_name,bio,avatar_url,banner_url&id=eq.${session.userId}",
+            session
+        )
+        val existing = Json.parseToJsonElement(existingText).jsonArray.firstOrNull()?.jsonObject
+        if (existing != null) return existing.toProfile()
+
+        val metadataName = session.email.substringBefore('@').removeSuffix(".invalid")
+        var candidate = metadataName.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() || it == '_' }.take(24)
+        if (candidate.length < 3) candidate = "member"
+        val takenText = request(
+            HttpMethod.Get,
+            "/rest/v1/profiles?select=username&username=eq.$candidate",
+            session
+        )
+        if (Json.parseToJsonElement(takenText).jsonArray.isNotEmpty()) {
+            candidate = candidate.take(18) + "_" + session.userId.take(5)
+        }
+        val createdText = request(
+            HttpMethod.Post,
+            "/rest/v1/profiles",
+            session,
+            buildJsonObject {
+                put("id", session.userId)
+                put("username", candidate)
+                put("display_name", candidate)
+            },
+            prefer = "return=representation"
+        )
+        return Json.parseToJsonElement(createdText).jsonArray.first().jsonObject.toProfile()
+    }
+
+    suspend fun loadConversations(session: NativeSession): List<ConversationPreview> {
+        val rowsText = request(
+            HttpMethod.Get,
+            "/rest/v1/conversation_members?select=conversation_id,last_read_at,conversations(id,type,title,created_at)&user_id=eq.${session.userId}&order=joined_at.desc",
+            session
+        )
+        val rows = Json.parseToJsonElement(rowsText).jsonArray
+        if (rows.isEmpty()) return emptyList()
+        val conversationIds = rows.mapNotNull { it.jsonObject["conversation_id"]?.jsonPrimitive?.content }
+            .distinct()
+        if (conversationIds.isEmpty()) return emptyList()
+
+        val idFilter = conversationIds.joinToString(",")
+        val memberText = request(
+            HttpMethod.Get,
+            "/rest/v1/conversation_members?select=conversation_id,user_id&conversation_id=in.($idFilter)",
+            session
+        )
+        val members = Json.parseToJsonElement(memberText).jsonArray
+        val otherUserIds = members.mapNotNull { it.jsonObject["user_id"]?.jsonPrimitive?.content }
+            .filter { it != session.userId }.distinct()
+        val profiles = if (otherUserIds.isEmpty()) emptyMap() else {
+            val profileText = request(
+                HttpMethod.Get,
+                "/rest/v1/profiles?select=id,username,display_name&id=in.(${otherUserIds.joinToString(",")})",
+                session
+            )
+            Json.parseToJsonElement(profileText).jsonArray.associate {
+                val p = it.jsonObject
+                p["id"]!!.jsonPrimitive.content to (p["display_name"]?.jsonPrimitive?.contentOrNull
+                    ?: p["username"]?.jsonPrimitive?.contentOrNull ?: "Chit Chat member")
+            }
+        }
+
+        return rows.mapNotNull { rowElement ->
+            val row = rowElement.jsonObject
+            val conversationId = row["conversation_id"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            val conversation = row["conversations"]?.jsonObject ?: return@mapNotNull null
+            val type = conversation["type"]?.jsonPrimitive?.content ?: "direct"
+            val isGroup = type == "group"
+            val otherId = members.firstOrNull {
+                val member = it.jsonObject
+                member["conversation_id"]?.jsonPrimitive?.content == conversationId &&
+                    member["user_id"]?.jsonPrimitive?.content != session.userId
+            }?.jsonObject?.get("user_id")?.jsonPrimitive?.content
+            val title = if (isGroup) {
+                conversation["title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "Group chat"
+            } else {
+                otherId?.let { profiles[it] } ?: "Conversation"
+            }
+            ConversationPreview(
+                id = conversationId,
+                title = title,
+                subtitle = if (isGroup) "Group conversation" else "Direct message",
+                isGroup = isGroup,
+                unread = false
+            )
+        }
+    }
+
+    private suspend fun request(
+        method: HttpMethod,
+        path: String,
+        session: NativeSession,
+        body: JsonObject? = null,
+        prefer: String? = null
+    ): String {
+        val response = client.request("$baseUrl$path") {
+            this.method = method
+            header("apikey", publishableKey)
+            header(HttpHeaders.Authorization, "Bearer ${session.accessToken}")
+            header(HttpHeaders.Accept, "application/json")
+            if (prefer != null) header("Prefer", prefer)
+            if (body != null) {
+                contentType(ContentType.Application.Json)
+                setBody(body)
+            }
+        }
+        val text = response.bodyAsText()
+        if (!response.status.isSuccess()) throw IllegalStateException(errorMessage(text))
+        return text
+    }
+
+    private fun parseSession(obj: JsonObject): NativeSession {
+        val user = obj["user"]?.jsonObject ?: throw IllegalStateException("Supabase did not return a user.")
+        val access = obj["access_token"]?.jsonPrimitive?.content
+            ?: throw IllegalStateException("Supabase did not return an access token.")
+        val refresh = obj["refresh_token"]?.jsonPrimitive?.content
+            ?: throw IllegalStateException("Supabase did not return a refresh token.")
+        val expiresIn = obj["expires_in"]?.jsonPrimitive?.longOrNull ?: 3600L
+        return NativeSession(
+            accessToken = access,
+            refreshToken = refresh,
+            expiresAt = System.currentTimeMillis() / 1000L + expiresIn,
+            userId = user["id"]?.jsonPrimitive?.content ?: throw IllegalStateException("Missing account ID."),
+            email = user["email"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        )
+    }
+
+    private fun errorMessage(text: String): String {
+        val obj = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
+        return obj?.get("msg")?.jsonPrimitive?.contentOrNull
+            ?: obj?.get("message")?.jsonPrimitive?.contentOrNull
+            ?: obj?.get("error_description")?.jsonPrimitive?.contentOrNull
+            ?: obj?.get("error")?.jsonPrimitive?.contentOrNull
+            ?: "Something went wrong. Please try again."
+    }
+
+    private fun JsonObject.toProfile() = NativeProfile(
+        id = this["id"]?.jsonPrimitive?.content.orEmpty(),
+        username = this["username"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        displayName = this["display_name"]?.jsonPrimitive?.contentOrNull
+            ?: this["username"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        bio = this["bio"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        avatarUrl = this["avatar_url"]?.jsonPrimitive?.contentOrNull,
+        bannerUrl = this["banner_url"]?.jsonPrimitive?.contentOrNull
+    )
+}
