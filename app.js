@@ -269,7 +269,19 @@ function closeMessageMenu(){document.querySelector(".message-context-menu")?.rem
 function openMessageMenu(m,anchor){closeMessageMenu();const menu=document.createElement("div");menu.className="message-context-menu";const actions=[...["👍","❤️","😂","🔥","😮","🙏"].map(e=>({label:e,run:()=>toggleReaction(m.id,e)})),{label:"Reply",run:()=>showReplyTarget(m)},{label:"Copy",run:()=>copyMessage(m)},{label:"Forward",run:()=>forwardMessage(m)}];if(m.sender_id===currentUser.id&&m.message_type==="text")actions.push({label:"Edit",run:()=>editMessage(m)});actions.push({label:"Delete for me",run:()=>hideMessageForMe(m)});if(m.sender_id===currentUser.id)actions.push({label:"Delete for everyone",run:()=>deleteMessage(m)});actions.forEach(x=>{const btn=document.createElement("button");btn.type="button";btn.textContent=x.label;btn.onclick=async()=>{closeMessageMenu();await x.run();};menu.appendChild(btn);});document.body.appendChild(menu);const r=anchor.getBoundingClientRect();menu.style.left=Math.max(12,Math.min(r.left,innerWidth-242))+"px";menu.style.top=Math.max(12,Math.min(r.top-12,innerHeight-menu.offsetHeight-12))+"px";setTimeout(()=>document.addEventListener("pointerdown",function dismiss(e){if(!menu.contains(e.target)){closeMessageMenu();document.removeEventListener("pointerdown",dismiss);}} ,{once:true}),0);}
 function installMessageGestures(box,m){let timer=null,x=0,y=0,held=false;box.oncontextmenu=e=>{e.preventDefault();openMessageMenu(m,box);};box.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse")return;x=e.clientX;y=e.clientY;held=false;timer=setTimeout(()=>{held=true;openMessageMenu(m,box);},480);});box.addEventListener("pointermove",e=>{if(timer&&(Math.abs(e.clientX-x)>12||Math.abs(e.clientY-y)>18)){clearTimeout(timer);timer=null;}});box.addEventListener("pointerup",e=>{if(timer){clearTimeout(timer);timer=null;}if(held){e.preventDefault();return;}if(e.clientX-x>64&&Math.abs(e.clientY-y)<48)showReplyTarget(m);});box.addEventListener("pointercancel",()=>{clearTimeout(timer);timer=null;});}
 function jumpToMessage(id){const node=document.querySelector('[data-message-id="'+id+'"]');if(!node)return notice("Original message isn't loaded.");node.scrollIntoView({behavior:"smooth",block:"center"});node.classList.remove("message-highlight");void node.offsetWidth;node.classList.add("message-highlight");setTimeout(()=>node.classList.remove("message-highlight"),1500);}
-async function renderMessage(message){if(hiddenMessageIds().has(message.id))return null;const mine=message.sender_id===currentUser.id,sender=profilesById[message.sender_id]||(mine?currentProfile:null),name=sender?.display_name||sender?.username||(mine?"You":"Member"),box=document.createElement("div");box.className="msg"+(mine?" mine":"")+([ "image","video" ].includes(message.message_type)?" has-media":"");box.dataset.messageId=message.id;box.dataset.createdAt=message.created_at;box.dataset.senderId=message.sender_id;const avatar=document.createElement("div");avatar.className="avatar"+(mine?"":" purple");avatar.innerHTML=sender?.avatar_url?'<img src="'+escapeHtml(sender.avatar_url)+'" alt="">':escapeHtml(initials(name));const bubble=document.createElement("div");bubble.className="bubble";if(message.reply_to_message_id){const original=messagesById[message.reply_to_message_id],q=document.createElement("button");q.type="button";q.className="reply-quote";q.textContent=original?((profilesById[original.sender_id]?.display_name||profilesById[original.sender_id]?.username||"Message")+": "+(original.body||"Attachment").replace(/\\s+/g," ").slice(0,48)+" …"):"Original message …";q.onclick=()=>jumpToMessage(message.reply_to_message_id);bubble.appendChild(q);}if(message.message_type==="sticker"){const st=document.createElement("div");st.className="sticker";st.textContent=message.body;bubble.appendChild(st);}else if(["image","video"].includes(message.message_type)&&message.attachment_url){const {data,error}=await supabase.storage.from("chat-uploads").createSignedUrl(message.attachment_url,3600);if(!error&&data?.signedUrl){const media=document.createElement(message.message_type==="image"?"img":"video");media.src=data.signedUrl;media.alt="Shared media";if(message.message_type==="video")media.controls=true;bubble.appendChild(media);}else bubble.append("Attachment unavailable");if(message.body){const cap=document.createElement("div");cap.textContent=message.body;bubble.appendChild(cap);}}else bubble.append(document.createTextNode(message.body||""));const stamp=document.createElement("span");stamp.className="stamp";const row=conversations.find(x=>x.conversation_id===activeConversation),others=(row?.members||[]).filter(x=>x.user_id!==currentUser.id),read=mine&&others.length&&others.every(x=>x.last_read_at&&new Date(x.last_read_at)>=new Date(message.created_at));stamp.textContent=new Date(message.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});if(mine&&message.sending){const state=document.createElement("span");state.className="message-sending-label";state.textContent=" · Sending";const clock=document.createElement("span");clock.className="message-sending-clock";clock.setAttribute("aria-label","Sending");clock.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.1"></circle><path d="M8 4.5V8l2.3 1.4"></path></svg>';stamp.append(state,clock);box.classList.add("sending");}else{stamp.append(document.createTextNode((mine?(read?" ✓✓":" ✓"):"")+(message.edited_at?" · edited":"")));}bubble.appendChild(stamp);box.append(avatar,bubble);renderReactionList(box,message.id);installMessageGestures(box,message);return box;}
+function openMediaViewer(source){
+  const isVideo=source.tagName==="VIDEO";
+  const overlay=document.createElement("div");overlay.className="media-viewer";overlay.setAttribute("role","dialog");overlay.setAttribute("aria-modal","true");
+  const close=document.createElement("button");close.className="media-viewer-close";close.type="button";close.setAttribute("aria-label","Close");close.textContent="×";
+  const media=document.createElement(isVideo?"video":"img");media.className="media-viewer-content";media.src=source.currentSrc||source.src;media.alt=source.alt||"Shared media";
+  if(isVideo){media.controls=true;media.autoplay=true;media.playsInline=true;media.muted=source.muted;}
+  const dismiss=()=>{if(isVideo)media.pause();if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});overlay.remove();document.removeEventListener("keydown",onKey);};
+  const onKey=e=>{if(e.key==="Escape")dismiss();};
+  close.addEventListener("click",dismiss);overlay.addEventListener("click",e=>{if(e.target===overlay)dismiss();});
+  overlay.append(close,media);document.body.appendChild(overlay);document.addEventListener("keydown",onKey);
+  if(isVideo){media.play().catch(()=>{});if(overlay.requestFullscreen)overlay.requestFullscreen().catch(()=>{});}
+}
+async function renderMessage(message){if(hiddenMessageIds().has(message.id))return null;const mine=message.sender_id===currentUser.id,sender=profilesById[message.sender_id]||(mine?currentProfile:null),name=sender?.display_name||sender?.username||(mine?"You":"Member"),box=document.createElement("div");box.className="msg"+(mine?" mine":"")+([ "image","video" ].includes(message.message_type)?" has-media":"");box.dataset.messageId=message.id;box.dataset.createdAt=message.created_at;box.dataset.senderId=message.sender_id;const avatar=document.createElement("div");avatar.className="avatar"+(mine?"":" purple");avatar.innerHTML=sender?.avatar_url?'<img src="'+escapeHtml(sender.avatar_url)+'" alt="">':escapeHtml(initials(name));const bubble=document.createElement("div");bubble.className="bubble";if(message.reply_to_message_id){const original=messagesById[message.reply_to_message_id],q=document.createElement("button");q.type="button";q.className="reply-quote";q.textContent=original?((profilesById[original.sender_id]?.display_name||profilesById[original.sender_id]?.username||"Message")+": "+(original.body||"Attachment").replace(/\\s+/g," ").slice(0,48)+" …"):"Original message …";q.onclick=()=>jumpToMessage(message.reply_to_message_id);bubble.appendChild(q);}if(message.message_type==="sticker"){const st=document.createElement("div");st.className="sticker";st.textContent=message.body;bubble.appendChild(st);}else if(["image","video"].includes(message.message_type)&&(message.attachment_url||message.localPreviewUrl)){let mediaUrl=message.localPreviewUrl||null;if(!mediaUrl){const {data,error}=await supabase.storage.from("chat-uploads").createSignedUrl(message.attachment_url,3600);if(!error&&data?.signedUrl)mediaUrl=data.signedUrl;}if(mediaUrl){const media=document.createElement(message.message_type==="image"?"img":"video");media.src=mediaUrl;media.alt="Shared media";media.className="chat-media";if(message.message_type==="video"){media.controls=true;media.playsInline=true;media.preload="metadata";}media.addEventListener("click",()=>openMediaViewer(media));bubble.appendChild(media);}else bubble.append("Attachment unavailable");if(message.body){const cap=document.createElement("div");cap.textContent=message.body;bubble.appendChild(cap);}}else bubble.append(document.createTextNode(message.body||""));const stamp=document.createElement("span");stamp.className="stamp";const row=conversations.find(x=>x.conversation_id===activeConversation),others=(row?.members||[]).filter(x=>x.user_id!==currentUser.id),read=mine&&others.length&&others.every(x=>x.last_read_at&&new Date(x.last_read_at)>=new Date(message.created_at));stamp.textContent=new Date(message.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});if(mine&&message.sending){const state=document.createElement("span");state.className="message-sending-label";state.textContent=" · Sending";const clock=document.createElement("span");clock.className="message-sending-clock";clock.setAttribute("aria-label","Sending");clock.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.1"></circle><path d="M8 4.5V8l2.3 1.4"></path></svg>';stamp.append(state,clock);box.classList.add("sending");}else{stamp.append(document.createTextNode((mine?(read?" ✓✓":" ✓"):"")+(message.edited_at?" · edited":"")));}bubble.appendChild(stamp);box.append(avatar,bubble);renderReactionList(box,message.id);installMessageGestures(box,message);return box;}
 async function loadMessages(id) {
   const { data, error } = await supabase.from("messages").select("*")
     .eq("conversation_id", id).order("created_at", { ascending: true }).limit(150);
@@ -378,19 +390,20 @@ function subscribeToMessages(id) {
       }
     });
 }
-async function sendMessage(body, type = "text", attachmentUrl = null) {
+async function sendMessage(body, type = "text", attachmentUrl = null, pendingNode = null, pendingMessage = null) {
   if (!activeConversation || (!body.trim() && !attachmentUrl)) return;
-  const conversationId = activeConversation;
-  const tempId = "sending-" + crypto.randomUUID();
-  const optimistic = {
+  const conversationId = pendingMessage?.conversation_id || activeConversation;
+  const tempId = pendingMessage?.id || ("sending-" + crypto.randomUUID());
+  const optimistic = pendingMessage || {
     id: tempId, conversation_id: conversationId, sender_id: currentUser.id,
     body: body.trim(), message_type: type, attachment_url: attachmentUrl,
     reply_to_message_id: replyTarget?.id || null, created_at: new Date().toISOString(),
     sending: true
   };
+  optimistic.attachment_url = attachmentUrl;
   const box = $("messages");
-  const optimisticNode = conversationId === activeConversation ? await renderMessage(optimistic) : null;
-  if (optimisticNode && box) { optimisticNode.dataset.messageId = tempId; box.appendChild(optimisticNode); box.scrollTop = box.scrollHeight; }
+  const optimisticNode = pendingNode || (conversationId === activeConversation ? await renderMessage(optimistic) : null);
+  if (optimisticNode && box && !optimisticNode.isConnected) { optimisticNode.dataset.messageId = tempId; box.appendChild(optimisticNode); box.scrollTop = box.scrollHeight; }
   try {
     const { data, error } = await supabase.from("messages").insert({
       conversation_id: conversationId, sender_id: currentUser.id,
@@ -408,6 +421,12 @@ async function sendMessage(body, type = "text", attachmentUrl = null) {
         optimisticNode.dataset.messageId = data.id;
         optimisticNode.dataset.createdAt = data.created_at;
         optimisticNode.classList.remove("sending");
+        const localMedia = optimisticNode.querySelector(".chat-media");
+        if (localMedia && optimistic.localPreviewUrl) {
+          const {data:mediaData,error:mediaError}=await supabase.storage.from("chat-uploads").createSignedUrl(attachmentUrl,3600);
+          if (!mediaError && mediaData?.signedUrl) localMedia.src=mediaData.signedUrl;
+          URL.revokeObjectURL(optimistic.localPreviewUrl);
+        }
         const stamp = optimisticNode.querySelector(".stamp");
         if (stamp) {
           const row = conversations.find(x => x.conversation_id === conversationId);
@@ -420,6 +439,7 @@ async function sendMessage(body, type = "text", attachmentUrl = null) {
     }
   } catch (error) {
     optimisticNode?.remove();
+    if (optimistic.localPreviewUrl) URL.revokeObjectURL(optimistic.localPreviewUrl);
     throw error;
   }
 }
@@ -430,15 +450,19 @@ async function uploadMedia(file, kind) {
     : ["video/mp4","video/webm"];
   if (!allowed.includes(file.type)) return notice("That file type isn't supported.");
   if (file.size > 25 * 1024 * 1024) return notice("Files must be under 25 MB.");
-  const path = activeConversation + "/" + currentUser.id + "/" + crypto.randomUUID();
-  notice("Uploading...");
-  const { error: uploadError } = await supabase.storage.from("chat-uploads").upload(path, file, {
-    contentType: file.type, upsert: false
-  });
-  if (uploadError) throw uploadError;
+  const conversationId=activeConversation;
+  const path = conversationId + "/" + currentUser.id + "/" + crypto.randomUUID();
+  const previewUrl=URL.createObjectURL(file);
+  const optimistic={id:"sending-"+crypto.randomUUID(),conversation_id:conversationId,sender_id:currentUser.id,body:"",message_type:kind,attachment_url:null,localPreviewUrl:previewUrl,reply_to_message_id:replyTarget?.id||null,created_at:new Date().toISOString(),sending:true};
+  const optimisticNode=await renderMessage(optimistic);
+  if(conversationId===activeConversation&&optimisticNode){optimisticNode.dataset.messageId=optimistic.id;$("messages").appendChild(optimisticNode);$("messages").scrollTop=$("messages").scrollHeight;}
+  notice("Uploading media...");
   try {
-    await sendMessage("", kind, path);
+    const { error: uploadError } = await supabase.storage.from("chat-uploads").upload(path, file, {contentType:file.type,upsert:false});
+    if(uploadError) throw uploadError;
+    await sendMessage("",kind,path,optimisticNode,optimistic);
   } catch (e) {
+    optimisticNode?.remove();URL.revokeObjectURL(previewUrl);
     await supabase.storage.from("chat-uploads").remove([path]);
     throw e;
   }
