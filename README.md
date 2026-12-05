@@ -1,48 +1,48 @@
 # Chit Chat
 
-A responsive chat website with a dark, calm interface. The app uses Supabase for accounts, conversations, realtime messages, and private media storage.
+A responsive chat app with a dark, calm interface. Supabase handles accounts, profiles, conversations, realtime delivery and private media uploads. The Android app adds private on-device message and media storage.
 
-## Current implementation
+## Android app
 
-- Email/password sign-up and sign-in through Supabase Auth
-- User profiles and username lookup
-- Direct conversations
-- Persistent text messages and realtime incoming-message updates
-- Emoji picker and a small built-in sticker tray
-- Private image/video uploads (25 MB limit; JPEG, PNG, WebP, GIF, MP4 and WebM)
-- Row Level Security policies for profiles, conversations, memberships, messages, reactions, sticker packs, stickers, and chat media
+The Android wrapper uses Capacitor 8.
 
-This is an early implementation. Group chat management, password recovery UI, read receipts, typing indicators, moderation/block/report tools, and richer sticker-pack management are not implemented yet. Test with accounts you control before inviting other people.
+- App ID: `app.chitchat.mobile`
+- Version: `0.1.0`
+- Messages are cached in a private on-device SQLite database.
+- Opened photos and videos can be cached in the app's private files for later offline viewing.
+- Photos and videos can be saved to the device's ChitChat gallery album.
+- Supabase remains the delivery and synchronization service. Local caching does not, by itself, delete server messages.
 
-## Supabase setup
+### Build a release APK
 
-The frontend uses the Supabase project URL and publishable key in `app.js`. The publishable key is designed to be used in browser code. Never put a Supabase service-role key or other secret in this repository.
+The GitHub Actions workflow at **Actions → Android release APK** builds a signed release APK.
 
-The database schema and storage policies were created in the connected Supabase project. If setting up a different project, apply the SQL migrations used for the Chit Chat schema and private `chat-uploads` bucket, then replace the URL and publishable key in `app.js`.
+1. Run the workflow manually, or push a version tag beginning with `v`.
+2. Download the `ChitChat-0.1.0-Android-Release` artifact from the completed run.
+3. Install `ChitChat-0.1.0.apk` on Android.
+4. Keep `chitchat-release.jks` and `keystore-password.txt` somewhere private and safe. They are needed to sign future updates with the same app identity. Do not share them publicly.
 
-For sign-up testing, Supabase email confirmation may be enabled. If so, users must confirm their email before signing in.
+The first workflow run creates a signing key for this initial release. For later releases, store that key and password as private GitHub Actions secrets and update the workflow to reuse them before publishing an update.
 
-## Cloudflare Pages deployment
-
-This is a static site, so Cloudflare Pages should serve the repository root:
-
-- Build command: leave empty
-- Build output directory: `/` (or the dashboard's root-directory option)
-- Deploy command: leave empty
-- Root directory: repository root
-
-Connect the GitHub repository and use the `main` branch. Cloudflare Pages should automatically deploy new commits. Do not use `wrangler deploy` for this static Pages project.
-
-## Local preview
-
-Open `index.html` through a local static server, for example:
+### Local build
 
 ```bash
-python -m http.server 8000
+npm install
+npm run build
+npx cap add android
+npx cap sync android
+cd android
+./gradlew assembleRelease
 ```
 
-Then visit http://localhost:8000.
+For a production update, reuse the original signing key. Never generate a new key for an update to an already-installed release.
 
-## Safety and privacy notes
+## Web deployment
 
-Chat messages and uploaded media are private to conversation members through database and storage policies. This is not end-to-end encrypted. Add block/report controls, rate limits, account recovery, and additional testing before treating it as a public production service.
+The current static site can continue to be served from the repository root. For a built deployment, run `npm run build` and serve the `dist` directory.
+
+## Supabase
+
+The frontend uses the project's public publishable key in `app.js`. Never add a service-role key or other secret to this repository.
+
+Supabase stores account/profile data, conversations, message delivery records, realtime state and private uploaded media. The app is not end-to-end encrypted. Local caching is not a server-retention policy: messages remain on Supabase until a separate, safe delivery/retention policy is implemented.
