@@ -598,8 +598,16 @@ function applyChatWallpaper(id){
   const color=map[id]||localStorage.getItem("cc-wallpaper")||"";
   box.style.backgroundImage="none";box.style.backgroundColor=color||"";
 }
+function profileEditHasChanges() {
+  const originalName = currentProfile?.display_name || currentProfile?.username || "";
+  const originalBio = currentProfile?.bio || "";
+  const name = $("profileDisplayName")?.value.trim().slice(0,40) ?? originalName;
+  const bio = $("profileBio")?.value.trim().slice(0,160) ?? originalBio;
+  return name !== originalName || bio !== originalBio || !!pendingProfileAvatarFile || !!pendingProfileBannerFile;
+}
+
 function switchSection(section) {
-  if (!bypassProfileExitGuard && currentSection === "edit-profile" && section !== "edit-profile") {
+  if (!bypassProfileExitGuard && currentSection === "edit-profile" && section !== "edit-profile" && profileEditHasChanges()) {
     showProfileExitPrompt(section);
     return;
   }
