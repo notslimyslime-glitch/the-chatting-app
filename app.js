@@ -744,13 +744,14 @@ let activePublicProfileId = null;
 let currentSection = "chats";
 let profileReturnSection = "chats";
 
-function openBannerCropper(file) {
+function openImageCropper(file, type = "banner") {
   return new Promise(resolve=>{
     const url=URL.createObjectURL(file),img=new Image();
     img.onload=()=>{
       const overlay=document.createElement("div");
       overlay.className="banner-crop-screen";
-      overlay.innerHTML='<div class="banner-crop-top"><button type="button" data-crop-cancel aria-label="Cancel">‹</button><strong>Crop banner</strong><button type="button" data-crop-done>Done</button></div><div class="banner-crop-content"><canvas class="banner-crop-canvas" width="1200" height="400"></canvas><p>Pinch with two fingers to zoom. Drag with one finger to reposition.</p></div>';
+      const isAvatar=type==="avatar",cropWidth=isAvatar?800:1200,cropHeight=isAvatar?800:400;
+      overlay.innerHTML='<div class="banner-crop-top"><button type="button" data-crop-cancel aria-label="Cancel">‹</button><strong>Crop '+(isAvatar?'profile photo':'banner')+'</strong><button type="button" data-crop-done>Done</button></div><div class="banner-crop-content"><canvas class="banner-crop-canvas" width="'+cropWidth+'" height="'+cropHeight+'"></canvas><p>Pinch with two fingers to zoom. Drag with one finger to reposition.</p></div>';
       document.body.appendChild(overlay);
       const canvas=overlay.querySelector("canvas"),ctx=canvas.getContext("2d");
       let scale=1,offsetX=0,offsetY=0,drag=null,pinch=null;
@@ -807,12 +808,14 @@ function openBannerCropper(file) {
       canvas.addEventListener("pointercancel",releasePointer);
       const cleanup=result=>{overlay.remove();URL.revokeObjectURL(url);resolve(result);};
       overlay.querySelector("[data-crop-cancel]").onclick=()=>cleanup(null);
-      overlay.querySelector("[data-crop-done]").onclick=()=>canvas.toBlob(blob=>cleanup(blob?new File([blob],"banner.jpg",{type:"image/jpeg"}):null),"image/jpeg",.92);
+      overlay.querySelector("[data-crop-done]").onclick=()=>canvas.toBlob(blob=>cleanup(blob?new File([blob],type==="avatar"?"profile-photo.jpg":"banner.jpg",{type:"image/jpeg"}):null),"image/jpeg",.92);
     };
     img.onerror=()=>{URL.revokeObjectURL(url);resolve(null);};
     img.src=url;
   });
 }
+function openBannerCropper(file){return openImageCropper(file,"banner");}
+function openAvatarCropper(file){return openImageCropper(file,"avatar");}
 async function sampleImageColor(url) {
   const img=new Image();img.crossOrigin="anonymous";img.src=url;
   await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;});
@@ -1209,7 +1212,7 @@ async function boot() {
     if(!file.type.startsWith("image/")) return notice("Choose an image file.");
     if(file.size>10*1024*1024) return notice("Images must be under 10 MB.");
     const column=input.id==="profileAvatarFile"?"avatar_url":"banner_url";
-    const selectedFile=column==="banner_url" ? await openBannerCropper(file) : file;
+    const selectedFile=column==="banner_url" ? await openBannerCropper(file) : await openAvatarCropper(file);
     if(!selectedFile) { input.value=""; return; }
     const uploadFile=selectedFile;
     const path=currentUser.id+"/"+column+"/"+crypto.randomUUID();
