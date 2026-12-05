@@ -761,7 +761,7 @@ let pendingProfileAvatarPreview = null;
 let pendingProfileBannerPreview = null;
 let bypassProfileExitGuard = false;
 
-async function saveProfileEdits() {
+async function saveProfileEdits(destination = "profile") {
   const display_name = $("profileDisplayName")?.value.trim().slice(0,40);
   if (!display_name) return notice("Enter a display name first.");
   const bio = $("profileBio")?.value.trim().slice(0,160) || "";
@@ -784,7 +784,7 @@ async function saveProfileEdits() {
   pendingProfileAvatarPreview=null;pendingProfileBannerPreview=null;
   renderProfile();
   bypassProfileExitGuard=true;
-  switchSection("profile");
+  switchSection(destination);
   bypassProfileExitGuard=false;
   notice("Profile changes saved.");
 }
@@ -796,7 +796,7 @@ function showProfileExitPrompt(destination) {
   document.body.appendChild(modal);
   modal.addEventListener("click",async event=>{
     if(event.target===modal||event.target.closest("[data-profile-stay]")){modal.remove();return;}
-    if(event.target.closest("[data-profile-save-exit]")){modal.remove();await saveProfileEdits();return;}
+    if(event.target.closest("[data-profile-save-exit]")){modal.remove();await saveProfileEdits(destination);return;}
     if(event.target.closest("[data-profile-discard-exit]")){
       modal.remove();
       if(pendingProfileAvatarPreview)URL.revokeObjectURL(pendingProfileAvatarPreview);
