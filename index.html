@@ -918,4 +918,16 @@ body[data-icon-style="solid"] .mobile-nav .ico{stroke-width:2.5}
   .msg.sending .message-sending-label{display:inline!important;font-size:10px!important;}
   .msg.sending .message-sending-clock{display:inline-flex!important;flex:none;width:12px;height:12px;}
 }
+
+/* Pending image and video messages get the same sending treatment as text. */
+.msg.sending.has-media .bubble{background:#45454b!important;border-color:#5b5b63!important;color:#f5f5f7!important;}
+.msg.sending.has-media .bubble img,
+.msg.sending.has-media .bubble video{opacity:.62;filter:grayscale(.22);transition:opacity .15s ease,filter .15s ease;}
+.msg.sending.has-media .bubble .stamp{display:flex;align-items:center;justify-content:flex-end;gap:3px;color:#e0e0e5!important;border-top:1px solid #ffffff18;padding-top:6px;margin-top:7px;}
+@media(max-width:760px){
+  .msg.sending.has-media .bubble{background:#45454b!important;border:0!important;}
+  .msg.sending.has-media .bubble .stamp{display:flex!important;width:100%;float:none!important;margin:7px 0 0!important;padding-top:6px;justify-content:flex-end!important;align-items:center;gap:3px;color:#e0e0e5!important;border-top:1px solid #ffffff18;}
+  .msg.sending.has-media .bubble img,
+  .msg.sending.has-media .bubble video{opacity:.62;filter:grayscale(.22);}
+}
 </style>
