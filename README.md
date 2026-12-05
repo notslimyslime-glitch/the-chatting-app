@@ -46,3 +46,11 @@ The current static site can continue to be served from the repository root. For 
 The frontend uses the project's public publishable key in `app.js`. Never add a service-role key or other secret to this repository.
 
 Supabase stores account/profile data, conversations, message delivery records, realtime state and private uploaded media. The app is not end-to-end encrypted. Local caching is not a server-retention policy: messages remain on Supabase until a separate, safe delivery/retention policy is implemented.
+
+## Android 0.1.0 work in progress
+
+The Android wrapper is configured with Capacitor 8. On Android, message history is cached in a private SQLite database. Media opened in chat can be cached in the app's private files, and the full-screen media viewer includes a native Save action that writes to a ChitChat gallery album.
+
+To build the web assets, run `npm install` and `npm run build`. The Android release workflow is available under GitHub Actions as **Android release APK**. It creates a signed release APK for version 0.1.0. Keep the generated signing key and its password private so future updates can use the same app signing identity.
+
+Important: local caching does not automatically delete messages from Supabase. Server-side message cleanup must wait until delivery acknowledgements and complete local history sync are implemented, otherwise an offline recipient could lose messages.
