@@ -512,9 +512,12 @@ async function loadStories() {
   const {data:people}=ids.length?await supabase.from("profiles").select("id,username,display_name,avatar_url").in("id",ids):{data:[]};
   const byId=Object.fromEntries((people||[]).map(person=>[person.id,person]));
   rail.innerHTML="";
-  const add=document.createElement("button");add.className="story-add";add.type="button";
-  add.innerHTML='<span class="story-ring add-ring">+</span><small>Your story</small>';
-  add.addEventListener("click",createStory);rail.appendChild(add);
+  const ownStory=activeStories.find(item=>item.user_id===currentUser.id);
+  if(!ownStory){
+    const add=document.createElement("button");add.className="story-add";add.type="button";
+    add.innerHTML='<span class="story-ring add-ring">+</span><small>Your story</small>';
+    add.addEventListener("click",createStory);rail.appendChild(add);
+  }
   const grouped=new Map();
   for(const story of activeStories)if(!grouped.has(story.user_id))grouped.set(story.user_id,story);
   for(const [userId,story] of grouped){
@@ -528,6 +531,7 @@ async function loadStories() {
   }
 }
 async function createStory() {
+  if(activeStories.some(item=>item.user_id===currentUser.id)){notice("You already have an active story. Delete it before adding another.");return;}
   const body=prompt("Share a short update (up to 240 characters):");
   if(!body?.trim())return;
   const backgrounds=["sage","moss","clay","ocean","plum"];
@@ -595,6 +599,10 @@ function applyChatWallpaper(id){
   box.style.backgroundImage="none";box.style.backgroundColor=color||"";
 }
 function switchSection(section) {
+  if (!bypassProfileExitGuard && currentSection === "edit-profile" && section !== "edit-profile") {
+    showProfileExitPrompt(section);
+    return;
+  }
   const root = $("appRoot");
   const valid = ["chats","search-people","notifications","friends","explore","profile","settings","edit-profile","public-profile","mutual-friends"];
   if (!valid.includes(section)) return;
@@ -704,12 +712,16 @@ async function renderSection(section) {
         <div class="profile-panel" data-profile-panel="connections" hidden><div class="profile-info-card"><h3>Connections</h3><p>Manage friend requests and your people here.</p><button class="section-btn secondary" type="button" data-open-section="friends" style="margin-top:14px">Open Friends</button></div></div>
       </div>`;
   } else if (section === "edit-profile") {
+    pendingProfileAvatarFile = null; pendingProfileBannerFile = null;
+    if(pendingProfileAvatarPreview) URL.revokeObjectURL(pendingProfileAvatarPreview);
+    if(pendingProfileBannerPreview) URL.revokeObjectURL(pendingProfileBannerPreview);
+    pendingProfileAvatarPreview = null; pendingProfileBannerPreview = null;
     const name = currentProfile?.display_name || currentProfile?.username || "";
     const avatar = currentProfile?.avatar_url
       ? '<img src="' + escapeHtml(currentProfile.avatar_url) + '" alt="Profile photo">'
       : escapeHtml(initials(name));
     const bannerStyle = currentProfile?.banner_url
-      ? 'background-image:url("' + escapeHtml(currentProfile.banner_url) + '")'
+      ? 'background-image:url("' + escapeHtml(currentProfile.banner_url) + '");background-size:cover;background-position:center'
       : 'background-color:' + escapeHtml(currentProfile?.banner_color || "#24242a");
     view.innerHTML = sectionShell("PROFILE / EDIT","Edit profile","",`
       <div class="edit-channel">
@@ -743,14 +755,65 @@ let friendListFilter = "all";
 let activePublicProfileId = null;
 let currentSection = "chats";
 let profileReturnSection = "chats";
+let pendingProfileAvatarFile = null;
+let pendingProfileBannerFile = null;
+let pendingProfileAvatarPreview = null;
+let pendingProfileBannerPreview = null;
+let bypassProfileExitGuard = false;
 
+async function saveProfileEdits() {
+  const display_name = $("profileDisplayName")?.value.trim().slice(0,40);
+  if (!display_name) return notice("Enter a display name first.");
+  const bio = $("profileBio")?.value.trim().slice(0,160) || "";
+  const updates = {display_name,bio};
+  const uploadedPaths = [];
+  for (const [column,file] of [["avatar_url",pendingProfileAvatarFile],["banner_url",pendingProfileBannerFile]]) {
+    if (!file) continue;
+    const path=currentUser.id+"/"+column+"/"+crypto.randomUUID();
+    const {error:uploadError}=await supabase.storage.from("profile-media").upload(path,file,{contentType:file.type||"image/jpeg",upsert:false});
+    if(uploadError){if(uploadedPaths.length)await supabase.storage.from("profile-media").remove(uploadedPaths);return notice(uploadError.message);}
+    uploadedPaths.push(path);
+    updates[column]=supabase.storage.from("profile-media").getPublicUrl(path).data.publicUrl;
+  }
+  const {error}=await supabase.from("profiles").update(updates).eq("id",currentUser.id);
+  if(error){if(uploadedPaths.length)await supabase.storage.from("profile-media").remove(uploadedPaths);return notice(error.message);}
+  Object.assign(currentProfile,updates);
+  pendingProfileAvatarFile=null;pendingProfileBannerFile=null;
+  if(pendingProfileAvatarPreview)URL.revokeObjectURL(pendingProfileAvatarPreview);
+  if(pendingProfileBannerPreview)URL.revokeObjectURL(pendingProfileBannerPreview);
+  pendingProfileAvatarPreview=null;pendingProfileBannerPreview=null;
+  renderProfile();
+  bypassProfileExitGuard=true;
+  switchSection("profile");
+  bypassProfileExitGuard=false;
+  notice("Profile changes saved.");
+}
+function showProfileExitPrompt(destination) {
+  if($("profileExitPrompt"))return;
+  const modal=document.createElement("div");
+  modal.id="profileExitPrompt";modal.className="profile-exit-backdrop";
+  modal.innerHTML='<div class="profile-exit-card" role="dialog" aria-modal="true" aria-labelledby="profileExitTitle"><strong id="profileExitTitle">Save profile changes?</strong><p>Your edits have not been saved yet.</p><button type="button" data-profile-save-exit>Save and exit</button><button type="button" data-profile-discard-exit>Exit without saving</button><button type="button" data-profile-stay>Keep editing</button></div>';
+  document.body.appendChild(modal);
+  modal.addEventListener("click",async event=>{
+    if(event.target===modal||event.target.closest("[data-profile-stay]")){modal.remove();return;}
+    if(event.target.closest("[data-profile-save-exit]")){modal.remove();await saveProfileEdits();return;}
+    if(event.target.closest("[data-profile-discard-exit]")){
+      modal.remove();
+      if(pendingProfileAvatarPreview)URL.revokeObjectURL(pendingProfileAvatarPreview);
+      if(pendingProfileBannerPreview)URL.revokeObjectURL(pendingProfileBannerPreview);
+      pendingProfileAvatarFile=null;pendingProfileBannerFile=null;pendingProfileAvatarPreview=null;pendingProfileBannerPreview=null;
+      bypassProfileExitGuard=true;switchSection(destination);bypassProfileExitGuard=false;
+    }
+  });
+}
 function openImageCropper(file, type = "banner") {
   return new Promise(resolve=>{
     const url=URL.createObjectURL(file),img=new Image();
     img.onload=()=>{
       const overlay=document.createElement("div");
-      overlay.className="banner-crop-screen";
-      const isAvatar=type==="avatar",cropWidth=isAvatar?800:1200,cropHeight=isAvatar?800:400;
+      const isAvatar=type==="avatar";
+      overlay.className="banner-crop-screen"+(isAvatar?" avatar-crop-screen":"");
+      const cropWidth=isAvatar?800:1200,cropHeight=isAvatar?800:400;
       overlay.innerHTML='<div class="banner-crop-top"><button type="button" data-crop-cancel aria-label="Cancel">‹</button><strong>Crop '+(isAvatar?'profile photo':'banner')+'</strong><button type="button" data-crop-done>Done</button></div><div class="banner-crop-content"><canvas class="banner-crop-canvas" width="'+cropWidth+'" height="'+cropHeight+'"></canvas><p>Pinch with two fingers to zoom. Drag with one finger to reposition.</p></div>';
       document.body.appendChild(overlay);
       const canvas=overlay.querySelector("canvas"),ctx=canvas.getContext("2d");
@@ -956,18 +1019,18 @@ async function searchPeople() {
   const term = $("peopleSearchInput")?.value.trim().replace(/^@/,"").toLowerCase();
   const target = $("peopleSearchResults");
   if (!target) return;
-  if (!term) { target.innerHTML = '<p class="section-note">Start typing to find people.</p>'; return; }
-  target.innerHTML = '<p class="section-note">Searching…</p>';
-  const {data,error} = await supabase.from("profiles")
-    .select("id,username,display_name,avatar_url")
-    .ilike("username","%"+term+"%").neq("id",currentUser.id).limit(30);
+  const suggestions = !term;
+  target.innerHTML = suggestions ? '<p class="section-note">People you might know</p>' : '<p class="section-note">Searching…</p>';
+  let query = supabase.from("profiles").select("id,username,display_name,avatar_url").neq("id",currentUser.id).limit(suggestions?8:30);
+  if(term) query=query.ilike("username","%"+term+"%");
+  const {data,error} = await query;
   if (error) { target.textContent = error.message; return; }
   const people = (data||[]).sort((a,b) => {
     const aName=(a.username||"").toLowerCase(), bName=(b.username||"").toLowerCase();
     const aRank=aName.startsWith(term)?0:1, bRank=bName.startsWith(term)?0:1;
     return aRank-bRank || aName.localeCompare(bName);
   });
-  target.innerHTML = people.map(person => {
+  target.innerHTML = (suggestions ? '<div class="suggestion-heading">Suggested for you</div>' : "") + people.map(person => {
     const name = person.display_name || person.username;
     const photo = person.avatar_url ? '<img src="'+escapeHtml(person.avatar_url)+'" alt="">' : escapeHtml(initials(name));
     const relation = friendshipStatus(person.id);
@@ -1059,6 +1122,19 @@ async function performFriendAction(button) {
   if ($("friendSearch")?.value.trim()) await searchFriends();
   if ($("peopleSearchInput")?.value.trim()) await searchPeople();
   if ($("publicProfileView") && userId) await showPublicProfile(userId);
+}
+
+function updateMobileKeyboardLayout(){
+  if(!window.visualViewport||!window.matchMedia("(max-width:760px)").matches)return;
+  const viewport=window.visualViewport;
+  const keyboard=Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop);
+  document.documentElement.style.setProperty("--mobile-keyboard-height",keyboard+"px");
+  document.body.classList.toggle("keyboard-open",keyboard>120);
+}
+if(window.visualViewport){
+  window.visualViewport.addEventListener("resize",updateMobileKeyboardLayout);
+  window.visualViewport.addEventListener("scroll",updateMobileKeyboardLayout);
+  window.addEventListener("resize",updateMobileKeyboardLayout);
 }
 
 async function boot() {
@@ -1189,13 +1265,7 @@ async function boot() {
       renderProfile(); renderSection("profile"); notice("Profile photo colour applied to your banner."); return;
     }
     if (event.target.id === "saveProfileName") {
-      const display_name = $("profileDisplayName").value.trim().slice(0,40);
-      if (!display_name) return notice("Enter a display name first.");
-      const bio = $("profileBio")?.value.trim().slice(0,160) || "";
-      const {error} = await supabase.from("profiles").update({display_name,bio}).eq("id",currentUser.id);
-      if (error) return notice(error.message);
-      Object.assign(currentProfile,{display_name,bio});
-      renderProfile(); renderSection("profile"); notice("Profile updated.");
+      await saveProfileEdits();
     }
     const storyButton = event.target.closest("[data-open-story]");
     if (storyButton) {
@@ -1214,21 +1284,19 @@ async function boot() {
     const column=input.id==="profileAvatarFile"?"avatar_url":"banner_url";
     const selectedFile=column==="banner_url" ? await openBannerCropper(file) : await openAvatarCropper(file);
     if(!selectedFile) { input.value=""; return; }
-    const uploadFile=selectedFile;
-    const path=currentUser.id+"/"+column+"/"+crypto.randomUUID();
-    notice("Uploading photo...");
-    const {error:uploadError}=await supabase.storage.from("profile-media").upload(path,uploadFile,{contentType:uploadFile.type,upsert:false});
-    if(uploadError) return notice(uploadError.message);
-    const {data}=supabase.storage.from("profile-media").getPublicUrl(path);
-    const url=data.publicUrl;
-    const updates={[column]:url};
-    const {error}=await supabase.from("profiles").update(updates).eq("id",currentUser.id);
-    if(error){await supabase.storage.from("profile-media").remove([path]);return notice(error.message);}
-    currentProfile[column]=url;
-    renderProfile();
-    const editorPreview=document.querySelector(".profile-edit-preview .avatar");
-    if(editorPreview&&column==="avatar_url") editorPreview.innerHTML='<img src="'+escapeHtml(url)+'" alt="Profile photo">';
-    notice(column==="avatar_url"?"Profile photo updated.":"Profile banner updated.");
+    const preview=URL.createObjectURL(selectedFile);
+    if(column==="avatar_url"){
+      if(pendingProfileAvatarPreview)URL.revokeObjectURL(pendingProfileAvatarPreview);
+      pendingProfileAvatarFile=selectedFile;pendingProfileAvatarPreview=preview;
+      const node=document.querySelector(".edit-channel-avatar");
+      if(node)node.innerHTML='<img src="'+escapeHtml(preview)+'" alt="Profile photo preview">';
+    }else{
+      if(pendingProfileBannerPreview)URL.revokeObjectURL(pendingProfileBannerPreview);
+      pendingProfileBannerFile=selectedFile;pendingProfileBannerPreview=preview;
+      const node=document.querySelector(".edit-channel-banner");
+      if(node)node.style.backgroundImage='url("'+preview+'")';
+    }
+    notice("Photo ready. Save changes to publish it.");
   });
   $("sectionView").addEventListener("input",event=>{
     if(event.target.id==="profileBannerColor"){
@@ -1266,15 +1334,6 @@ async function boot() {
     const target = document.querySelector('[data-message-id="' + data[0].id + '"]');
     if (target) { target.scrollIntoView({behavior:"smooth",block:"center"}); target.classList.add("search-hit"); setTimeout(()=>target.classList.remove("search-hit"),1600); }
     else notice("Match found in older messages. Load more history to view it.");
-  });
-  $("chatFilters").addEventListener("click",event => {
-    const button = event.target.closest("[data-filter]");
-    if (!button) return;
-    $("chatFilters").querySelectorAll("button").forEach(item=>item.classList.toggle("active",item===button));
-    document.querySelectorAll(".chatrow").forEach(el => {
-      const row = conversations.find(item=>item.conversation_id===el.dataset.conversationId);
-      el.style.display = button.dataset.filter==="groups" && row?.conversations.type!=="group" ? "none" : "flex";
-    });
   });
   $("addStoryButton").addEventListener("click",createStory);
   $("storyClose").addEventListener("click",closeStoryViewer);
