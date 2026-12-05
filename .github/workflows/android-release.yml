@@ -1,0 +1,102 @@
+name: Android release APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies and build web app
+        run: |
+          npm install
+          npm run build
+
+      - name: Generate Android project
+        run: |
+          npx cap add android
+          npx cap sync android
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          s = re.sub(r'versionName\s+"[^"]+"', 'versionName "0.1.0"', s, count=1)
+          p.write_text(s)
+          PY
+
+      - name: Create one-time release signing key
+        run: |
+          mkdir -p signing
+          PASS="$(openssl rand -hex 24)"
+          echo "$PASS" > signing/keystore-password.txt
+          keytool -genkeypair -v -keystore signing/chitchat-release.jks -alias chitchat \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$PASS" -keypass "$PASS" \
+            -dname "CN=Chit Chat, OU=Mobile, O=Chit Chat, L=NA, S=NA, C=IN"
+          echo "CHITCHAT_KEYSTORE=$GITHUB_WORKSPACE/signing/chitchat-release.jks" >> "$GITHUB_ENV"
+          echo "CHITCHAT_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+
+      - name: Configure release signing
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          signing = '''
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("CHITCHAT_KEYSTORE"))
+                      storePassword System.getenv("CHITCHAT_KEYSTORE_PASSWORD")
+                      keyAlias "chitchat"
+                      keyPassword System.getenv("CHITCHAT_KEYSTORE_PASSWORD")
+                  }
+              }
+          '''
+          s = s.replace("android {", "android {\n" + signing, 1)
+          s, count = re.subn(r'(release\\s*\\{)', r'\\1\n            signingConfig signingConfigs.release', s, count=1)
+          if count != 1:
+              raise SystemExit("Could not configure the Android release signing block.")
+          p.write_text(s)
+          PY
+
+      - name: Build signed release APK
+        working-directory: android
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Prepare versioned APK
+        run: |
+          mkdir -p release
+          cp android/app/build/outputs/apk/release/app-release.apk release/ChitChat-0.1.0.apk
+          cp signing/chitchat-release.jks release/
+          cp signing/keystore-password.txt release/
+
+      - name: Upload release APK and signing key
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChitChat-0.1.0-Android-Release
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
