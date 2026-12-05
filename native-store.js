@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { Filesystem, Directory } from '@capacitor/filesystem';
 import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
 
 const DB_NAME = 'chitchat_local';
@@ -29,6 +30,7 @@ export async function initLocalStore() {
     CREATE INDEX IF NOT EXISTS idx_messages_conversation_date
       ON messages(conversation_id, created_at);
   `);
+  await db.execute(`CREATE TABLE IF NOT EXISTS media_cache (message_id TEXT PRIMARY KEY NOT NULL, uri TEXT NOT NULL, mime_type TEXT);`);
   ready = true;
   return true;
 }
@@ -62,4 +64,36 @@ export async function getNewestCachedMessageTime(conversationId) {
     [String(conversationId)]
   );
   return result.values?.[0]?.created_at || null;
+}
+
+export async function getCachedMedia(messageId) {
+  if (!ready || !Capacitor.isNativePlatform()) return null;
+  const result = await db.query('SELECT uri FROM media_cache WHERE message_id = ? LIMIT 1', [String(messageId)]);
+  const uri = result.values?.[0]?.uri;
+  return uri ? { uri, webviewUrl: Capacitor.convertFileSrc(uri) } : null;
+}
+
+export async function cacheMediaFile(messageId, url, mimeType = 'application/octet-stream') {
+  if (!ready || !Capacitor.isNativePlatform() || !messageId || !url) return null;
+  const existing = await getCachedMedia(messageId);
+  if (existing) return existing;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('Could not download this media for offline storage.');
+  const blob = await response.blob();
+  const type = blob.type || mimeType;
+  const extension = ({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm'})[type] || 'bin';
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error || new Error('Media read failed.'));
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+    reader.readAsDataURL(blob);
+  });
+  const saved = await Filesystem.writeFile({
+    path: 'media/' + String(messageId).replace(/[^a-zA-Z0-9_-]/g, '_') + '.' + extension,
+    data: dataUrl,
+    directory: Directory.Data,
+    recursive: true
+  });
+  await db.run('INSERT OR REPLACE INTO media_cache (message_id, uri, mime_type) VALUES (?, ?, ?)', [String(messageId), saved.uri, type]);
+  return { uri: saved.uri, webviewUrl: Capacitor.convertFileSrc(saved.uri) };
 }
