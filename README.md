@@ -51,6 +51,6 @@ Supabase stores account/profile data, conversations, message delivery records, r
 
 The Android wrapper is configured with Capacitor 8. On Android, message history is cached in a private SQLite database. Media opened in chat can be cached in the app's private files, and the full-screen media viewer includes a native Save action that writes to a ChitChat gallery album.
 
-To build the web assets, run `npm install` and `npm run build`. The Android release workflow is available under GitHub Actions as **Android release APK**. It creates a signed release APK for version 0.1.0. Keep the generated signing key and its password private so future updates can use the same app signing identity.
+To build the web assets, run `npm install` and `npm run build`. The Android release workflow is available under GitHub Actions as **Android release APK**. It creates a signed release APK for version 0.1.0. For a persistent signing identity, configure the private GitHub Actions secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. If those secrets are not configured, the workflow uses a temporary signing key, so later updates will require reinstalling the app.
 
 Important: local caching does not automatically delete messages from Supabase. Server-side message cleanup must wait until delivery acknowledgements and complete local history sync are implemented, otherwise an offline recipient could lose messages.
