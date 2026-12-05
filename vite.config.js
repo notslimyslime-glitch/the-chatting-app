@@ -6,7 +6,7 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     rollupOptions: {
-      external: ['@capacitor/core', '@capacitor-community/media', '@capacitor-community/sqlite']
+      external: ['@capacitor/core', '@capacitor-community/media', '@capacitor-community/sqlite', '@capacitor/filesystem']
     }
   }
 });
