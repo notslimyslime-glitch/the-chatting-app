@@ -391,7 +391,7 @@ function subscribeToMessages(id) {
     });
 }
 async function sendMessage(body, type = "text", attachmentUrl = null, pendingNode = null, pendingMessage = null) {
-  if (!activeConversation || (!body.trim() && !attachmentUrl)) return;
+  if ((!activeConversation && !pendingMessage?.conversation_id) || (!body.trim() && !attachmentUrl)) return;
   const conversationId = pendingMessage?.conversation_id || activeConversation;
   const tempId = pendingMessage?.id || ("sending-" + crypto.randomUUID());
   const optimistic = pendingMessage || {
@@ -437,6 +437,8 @@ async function sendMessage(body, type = "text", attachmentUrl = null, pendingNod
         }
       }
       messagesById[data.id] = data;
+    } else if (optimistic.localPreviewUrl) {
+      URL.revokeObjectURL(optimistic.localPreviewUrl);
     }
   } catch (error) {
     optimisticNode?.remove();
