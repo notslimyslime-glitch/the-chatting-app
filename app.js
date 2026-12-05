@@ -34,6 +34,8 @@ function initials(name = "?") {
   return name.trim().split(/\s+/).slice(0,2).map(x => x[0] || "").join("").toUpperCase() || "?";
 }
 function showAuth() {
+  const loader = $("appLoading");
+  if (loader) loader.hidden = true;
   $("authGate").hidden = false;
   $("appRoot").classList.add("auth-locked");
 }
@@ -1311,19 +1313,28 @@ async function boot() {
   });
 }
 async function startApp() {
-  const {data:{user},error} = await supabase.auth.getUser();
-  if (error || !user) return showAuth();
-  currentUser = user;
+  const loader = $("appLoading");
+  if (loader) {
+    loader.hidden = false;
+    $("loadingTitle").textContent = "Getting things ready";
+    $("loadingDetail").textContent = "Loading your profile and conversations";
+  }
   try {
+    const {data:{user},error} = await supabase.auth.getUser();
+    if (error || !user) { showAuth(); return; }
+    currentUser = user;
     await ensureProfile();
     renderProfile();
     hideAuth();
+    $("loadingDetail").textContent = "Syncing your chats and updates";
     await loadConversations();
     await loadStories();
     await loadFriendships();
     subscribeToFriendNotifications();
     applyAppearance();
+    if (loader) loader.hidden = true;
   } catch (e) {
+    if (loader) loader.hidden = true;
     showAuth();
     setAuthMessage("Account connected, but profile setup failed: " + (e.message || "unknown error"), true);
   }
