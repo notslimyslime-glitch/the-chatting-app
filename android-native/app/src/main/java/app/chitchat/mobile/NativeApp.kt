@@ -244,7 +244,7 @@ private fun NativeProfilePage(profile:NativeProfile?,fg:Color,muted:Color,panel:
         var bannerUrl=profile?.bannerUrl
         if(avatarBytes!=null)avatarUrl=data.uploadProfileImage(s,avatarBytes!!,"image/jpeg","avatar_url")
         if(bannerBytes!=null)bannerUrl=data.uploadProfileImage(s,bannerBytes!!,"image/jpeg","banner_url")
-        data.saveProfile(s,name,bio)
+        data.saveProfile(s,name,bio,avatarUrl,bannerUrl)
         avatarBytes=null;bannerBytes=null;avatar=avatarUrl;banner=bannerUrl
         onSaved(NativeProfile(s.userId,profile?.username.orEmpty(),name,bio,avatarUrl,bannerUrl))
     }
