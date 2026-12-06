@@ -47,7 +47,8 @@ data class NativeMessage(
     val messageType: String,
     val attachmentUrl: String?,
     val createdAt: String,
-    val editedAt: String?
+    val editedAt: String?,
+    val replyToMessageId: String? = null
 )
 
 class SupabaseApi(context: Context) {
@@ -266,7 +267,7 @@ class SupabaseApi(context: Context) {
     suspend fun loadMessages(session: NativeSession, conversationId: String): List<NativeMessage> {
         val response = request(
             HttpMethod.Get,
-            "/rest/v1/messages?select=id,conversation_id,sender_id,body,message_type,attachment_url,created_at,edited_at&conversation_id=eq.$conversationId&order=created_at.asc&limit=200",
+            "/rest/v1/messages?select=id,conversation_id,sender_id,body,message_type,attachment_url,created_at,edited_at,reply_to_message_id&conversation_id=eq.$conversationId&order=created_at.asc&limit=200",
             session
         )
         return Json.parseToJsonElement(response).jsonArray.map { element ->
@@ -279,7 +280,8 @@ class SupabaseApi(context: Context) {
                 messageType = row["message_type"]?.jsonPrimitive?.contentOrNull ?: "text",
                 attachmentUrl = row["attachment_url"]?.jsonPrimitive?.contentOrNull,
                 createdAt = row["created_at"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                editedAt = row["edited_at"]?.jsonPrimitive?.contentOrNull
+                editedAt = row["edited_at"]?.jsonPrimitive?.contentOrNull,
+                replyToMessageId = row["reply_to_message_id"]?.jsonPrimitive?.contentOrNull
             )
         }
     }
@@ -287,7 +289,8 @@ class SupabaseApi(context: Context) {
     suspend fun sendTextMessage(
         session: NativeSession,
         conversationId: String,
-        text: String
+        text: String,
+        replyToMessageId: String? = null
     ): NativeMessage {
         val clean = text.trim()
         require(clean.isNotEmpty()) { "Write a message first." }
@@ -301,6 +304,7 @@ class SupabaseApi(context: Context) {
                 put("sender_id", session.userId)
                 put("body", clean)
                 put("message_type", "text")
+                if (replyToMessageId != null) put("reply_to_message_id", replyToMessageId)
             },
             prefer = "return=representation"
         )
@@ -313,7 +317,8 @@ class SupabaseApi(context: Context) {
                 messageType = row["message_type"]?.jsonPrimitive?.contentOrNull ?: "text",
                 attachmentUrl = row["attachment_url"]?.jsonPrimitive?.contentOrNull,
                 createdAt = row["created_at"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                editedAt = row["edited_at"]?.jsonPrimitive?.contentOrNull
+                editedAt = row["edited_at"]?.jsonPrimitive?.contentOrNull,
+                replyToMessageId = row["reply_to_message_id"]?.jsonPrimitive?.contentOrNull
             )
         }
     }
