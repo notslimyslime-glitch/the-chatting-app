@@ -36,7 +36,9 @@ data class ConversationPreview(
     val title: String,
     val subtitle: String,
     val isGroup: Boolean,
-    val unread: Boolean
+    val unread: Boolean,
+    val avatarUrl: String? = null,
+    val lastMessageAt: String? = null
 )
 
 data class NativeMessage(
@@ -212,54 +214,71 @@ class SupabaseApi(context: Context) {
         )
         val rows = Json.parseToJsonElement(rowsText).jsonArray
         if (rows.isEmpty()) return emptyList()
-        val conversationIds = rows.mapNotNull { it.jsonObject["conversation_id"]?.jsonPrimitive?.content }
-            .distinct()
-        if (conversationIds.isEmpty()) return emptyList()
-
-        val idFilter = conversationIds.joinToString(",")
-        val memberText = request(
+        val ids = rows.mapNotNull { it.jsonObject["conversation_id"]?.jsonPrimitive?.content }.distinct()
+        if (ids.isEmpty()) return emptyList()
+        val filter = ids.joinToString(",")
+        val members = Json.parseToJsonElement(request(
             HttpMethod.Get,
-            "/rest/v1/conversation_members?select=conversation_id,user_id&conversation_id=in.($idFilter)",
+            "/rest/v1/conversation_members?select=conversation_id,user_id,last_read_at&conversation_id=in.($filter)",
             session
-        )
-        val members = Json.parseToJsonElement(memberText).jsonArray
-        val otherUserIds = members.mapNotNull { it.jsonObject["user_id"]?.jsonPrimitive?.content }
+        )).jsonArray
+        val otherIds = members.mapNotNull { it.jsonObject["user_id"]?.jsonPrimitive?.content }
             .filter { it != session.userId }.distinct()
-        val profiles = if (otherUserIds.isEmpty()) emptyMap() else {
-            val profileText = request(
+        val profileMap = if (otherIds.isEmpty()) emptyMap() else {
+            Json.parseToJsonElement(request(
                 HttpMethod.Get,
-                "/rest/v1/profiles?select=id,username,display_name&id=in.(${otherUserIds.joinToString(",")})",
+                "/rest/v1/profiles?select=id,username,display_name,avatar_url&id=in.(${otherIds.joinToString(",")})",
                 session
-            )
-            Json.parseToJsonElement(profileText).jsonArray.associate {
-                val p = it.jsonObject
-                p["id"]!!.jsonPrimitive.content to (p["display_name"]?.jsonPrimitive?.contentOrNull
-                    ?: p["username"]?.jsonPrimitive?.contentOrNull ?: "Chit Chat member")
+            )).jsonArray.associate { element ->
+                val p = element.jsonObject
+                p["id"]!!.jsonPrimitive.content to p
             }
         }
-
-        return rows.mapNotNull { rowElement ->
-            val row = rowElement.jsonObject
+        val recent = Json.parseToJsonElement(request(
+            HttpMethod.Get,
+            "/rest/v1/messages?select=id,conversation_id,sender_id,body,message_type,created_at&conversation_id=in.($filter)&order=created_at.desc&limit=500",
+            session
+        )).jsonArray
+        val latest = mutableMapOf<String, JsonObject>()
+        recent.forEach { element ->
+            val m = element.jsonObject
+            val id = m["conversation_id"]?.jsonPrimitive?.content ?: return@forEach
+            if (!latest.containsKey(id)) latest[id] = m
+        }
+        return rows.mapNotNull { element ->
+            val row = element.jsonObject
             val conversationId = row["conversation_id"]?.jsonPrimitive?.content ?: return@mapNotNull null
             val conversation = row["conversations"]?.jsonObject ?: return@mapNotNull null
-            val type = conversation["type"]?.jsonPrimitive?.content ?: "direct"
-            val isGroup = type == "group"
-            val otherId = members.firstOrNull {
-                val member = it.jsonObject
-                member["conversation_id"]?.jsonPrimitive?.content == conversationId &&
-                    member["user_id"]?.jsonPrimitive?.content != session.userId
+            val group = conversation["type"]?.jsonPrimitive?.content == "group"
+            val otherId = members.firstOrNull { member ->
+                member.jsonObject["conversation_id"]?.jsonPrimitive?.content == conversationId &&
+                    member.jsonObject["user_id"]?.jsonPrimitive?.content != session.userId
             }?.jsonObject?.get("user_id")?.jsonPrimitive?.content
-            val title = if (isGroup) {
-                conversation["title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "Group chat"
-            } else {
-                otherId?.let { profiles[it] } ?: "Conversation"
-            }
+            val person = otherId?.let { profileMap[it] }
+            val title = if (group) conversation["title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "Group chat"
+                else person?.get("display_name")?.jsonPrimitive?.contentOrNull
+                    ?: person?.get("username")?.jsonPrimitive?.contentOrNull ?: "Conversation"
+            val last = latest[conversationId]
+            val lastSender = last?.get("sender_id")?.jsonPrimitive?.contentOrNull
+            val lastAt = last?.get("created_at")?.jsonPrimitive?.contentOrNull
+            val readAt = row["last_read_at"]?.jsonPrimitive?.contentOrNull
+            val unread = last != null && lastSender != session.userId && (readAt == null || (lastAt ?: "") > readAt)
+            val type = last?.get("message_type")?.jsonPrimitive?.contentOrNull
+            var preview = when(type) {
+                "image" -> "Photo"
+                "video" -> "Video"
+                "sticker" -> "Sticker"
+                else -> last?.get("body")?.jsonPrimitive?.contentOrNull ?: "Start a conversation"
+            }.replace("\\s+".toRegex(), " ").take(90)
+            if (lastSender == session.userId) preview = "You: $preview"
             ConversationPreview(
                 id = conversationId,
                 title = title,
-                subtitle = if (isGroup) "Group conversation" else "Direct message",
-                isGroup = isGroup,
-                unread = false
+                subtitle = preview,
+                isGroup = group,
+                unread = unread,
+                avatarUrl = person?.get("avatar_url")?.jsonPrimitive?.contentOrNull,
+                lastMessageAt = lastAt
             )
         }
     }
