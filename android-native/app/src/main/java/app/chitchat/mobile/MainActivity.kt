@@ -23,18 +23,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-private val Ink = Color(0xFF090B0A)
-private val Panel = Color(0xFF151A18)
-private val PanelRaised = Color(0xFF1C2420)
-private val Sage = Color(0xFFC8D9CE)
-private val Muted = Color(0xFF89958E)
-private val MainText = Color(0xFFF0F4F1)
+private val Ink = Color(0xFF0B0D0F)
+private val Panel = Color(0xFF111517)
+private val PanelRaised = Color(0xFF1A2021)
+private val Sage = Color(0xFF9AB4A8)
+private val Muted = Color(0xFF899493)
+private val MainText = Color(0xFFEDF2EF)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val api = SupabaseApi(applicationContext)
-        window.statusBarColor = android.graphics.Color.rgb(9, 11, 10)
+        window.statusBarColor = android.graphics.Color.rgb(11, 13, 15)
         window.navigationBarColor = android.graphics.Color.rgb(9, 11, 10)
         setContent {
             MaterialTheme(

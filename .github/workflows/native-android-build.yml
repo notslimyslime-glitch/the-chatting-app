@@ -1,4 +1,4 @@
-name: Native Android Compose build
+name: Chit Chat Android 1.0.0 stable build
 
 on:
   workflow_dispatch:
@@ -30,7 +30,7 @@ jobs:
         with:
           gradle-version: 8.13
 
-      - name: Build native Android debug APK
+      - name: Build Chit Chat 1.0.0 installable APK
         working-directory: android-native
         env:
           CHITCHAT_SUPABASE_URL: ${{ secrets.CHITCHAT_SUPABASE_URL }}
@@ -40,7 +40,7 @@ jobs:
       - name: Upload native APK
         uses: actions/upload-artifact@v4
         with:
-          name: ChitChat-Native-Android-0.3.0
+          name: ChitChat-Android-1.0.0
           path: android-native/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30

@@ -26,8 +26,8 @@ android {
         applicationId = "app.chitchat.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.3.0-native"
+        versionCode = 6
+        versionName = "1.0.0"
 
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabaseKey\"")
