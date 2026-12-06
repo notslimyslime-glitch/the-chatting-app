@@ -9,7 +9,6 @@ import io.ktor.client.request.url
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.send
-import io.ktor.websocket.readText
 import io.ktor.http.encodeURLQueryComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +56,7 @@ class NativeRealtimeConnection internal constructor(
         try {
         for (frame in socket.incoming) {
             if (frame !is Frame.Text) continue
-            val root = runCatching { json.parseToJsonElement(frame.readText()).jsonObject }.getOrNull() ?: continue
+            val root = runCatching { json.parseToJsonElement(frame.data.decodeToString()).jsonObject }.getOrNull() ?: continue
             when (root["event"]?.jsonPrimitive?.contentOrNull) {
                 "postgres_changes" -> onNewData()
                 "broadcast" -> {
