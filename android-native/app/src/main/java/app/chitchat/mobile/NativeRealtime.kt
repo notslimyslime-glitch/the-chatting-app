@@ -12,7 +12,6 @@ import io.ktor.websocket.send
 import io.ktor.http.encodeURLQueryComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
@@ -78,7 +77,7 @@ class NativeRealtimeConnection internal constructor(
                     val joins = payload?.get("joins")?.jsonObject
                     val leaves = payload?.get("leaves")?.jsonObject
                     if (joins?.keys?.any { it != userId } == true) onPresence(true)
-                    if (leaves?.keys?.contains(userId) == true) onPresence(false)
+                    if (leaves?.keys?.any { it != userId } == true) onPresence(false)
                 }
             }
         }
@@ -97,6 +96,7 @@ class NativeRealtimeConnection internal constructor(
         buildJsonObject {
             put("topic", topic)
             put("event", event)
+            put("join_ref", "1")
             put("payload", payload)
             put("ref", "2")
         }.toString()
