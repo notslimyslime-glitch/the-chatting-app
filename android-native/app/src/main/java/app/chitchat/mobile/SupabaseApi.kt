@@ -6,6 +6,7 @@ import androidx.security.crypto.MasterKey
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.*
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.*
@@ -54,6 +55,11 @@ class SupabaseApi(context: Context) {
     private val publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val client = HttpClient(Android) {
+        // Supabase requires the project publishable key on every request.
+        // Set it centrally so auth, REST and storage calls cannot accidentally omit it.
+        defaultRequest {
+            header("apikey", publishableKey.trim())
+        }
         install(ContentNegotiation) { json(json) }
     }
     private val preferences = EncryptedSharedPreferences.create(
@@ -96,7 +102,6 @@ class SupabaseApi(context: Context) {
         if (current.expiresAt > System.currentTimeMillis() / 1000L + 90L) return current
         return try {
             val response = client.post("$baseUrl/auth/v1/token?grant_type=refresh_token") {
-                header("apikey", publishableKey)
                 contentType(ContentType.Application.Json)
                 setBody(buildJsonObject { put("refresh_token", current.refreshToken) })
             }
@@ -121,7 +126,6 @@ class SupabaseApi(context: Context) {
         val email = "$username@users.chitchat.invalid"
 
         val login = client.post("$baseUrl/auth/v1/token?grant_type=password") {
-            header("apikey", publishableKey)
             contentType(ContentType.Application.Json)
             setBody(buildJsonObject {
                 put("email", email)
