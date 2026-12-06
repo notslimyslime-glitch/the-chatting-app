@@ -17,6 +17,7 @@ data class NativePerson(val id:String,val username:String,val displayName:String
 data class NativeFriend(val id:String,val userId:String,val requestedBy:String,val status:String,val person:NativePerson)
 data class NativeStory(val id:String,val userId:String,val body:String,val background:String,val createdAt:String,val expiresAt:String,val person:NativePerson)
 data class NativeReaction(val emoji:String,val count:Int,val mine:Boolean)
+data class NativeReadStatus(val userId:String,val lastReadAt:String?)
 
 class NativeDataApi(context: Context) {
     private val base=BuildConfig.SUPABASE_URL.trimEnd('/')
@@ -146,6 +147,10 @@ class NativeDataApi(context: Context) {
         call("/rest/v1/stories",s,HttpMethod.Post,buildJsonObject{put("user_id",s.userId);put("body",body.trim());put("background",background)},"return=minimal")
     }
     suspend fun deleteStory(s:NativeSession,id:String){call("/rest/v1/stories?id=eq.$id&user_id=eq.${s.userId}",s,HttpMethod.Delete,null,"return=minimal")}
+    suspend fun loadReadStatus(s:NativeSession,conversationId:String):List<NativeReadStatus>{
+        val rows=Json.parseToJsonElement(call("/rest/v1/conversation_members?select=user_id,last_read_at&conversation_id=eq.$conversationId",s)).jsonArray
+        return rows.map{el->val o=el.jsonObject;NativeReadStatus(o["user_id"]!!.jsonPrimitive.content,o["last_read_at"]?.jsonPrimitive?.contentOrNull)}
+    }
     suspend fun loadReactions(s:NativeSession,messageId:String):List<NativeReaction>{
         val rows=Json.parseToJsonElement(call("/rest/v1/message_reactions?select=user_id,emoji&message_id=eq.$messageId",s)).jsonArray
         return rows.groupBy{it.jsonObject["emoji"]!!.jsonPrimitive.content}.map{(emoji,items)->NativeReaction(emoji,items.size,items.any{it.jsonObject["user_id"]?.jsonPrimitive?.content==s.userId})}
