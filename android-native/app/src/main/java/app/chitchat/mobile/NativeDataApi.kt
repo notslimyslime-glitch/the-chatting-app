@@ -7,6 +7,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.*
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.call.body
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.*
@@ -178,6 +179,12 @@ class NativeDataApi(context: Context) {
             if(replyTo!=null)put("reply_to_message_id",replyTo)
         },"return=representation")
         return Json.parseToJsonElement(inserted).jsonArray.first().jsonObject.toMessage()
+    }
+    suspend fun downloadMedia(s:NativeSession,path:String):ByteArray{
+        val url=signedMediaUrl(s,path)
+        val response=client.get(url)
+        if(!response.status.isSuccess())throw IllegalStateException("Couldn't download this attachment.")
+        return response.body<ByteArray>()
     }
     suspend fun signedMediaUrl(s:NativeSession,path:String):String{
         val response=call("/storage/v1/object/sign/chat-uploads/$path",s,HttpMethod.Post,buildJsonObject{put("expiresIn",3600)})
