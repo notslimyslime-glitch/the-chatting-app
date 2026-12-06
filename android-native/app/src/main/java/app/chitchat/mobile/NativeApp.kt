@@ -221,16 +221,67 @@ private fun NativeFriends(friends:List<NativeFriend>,userId:String,fg:Color,mute
 
 @Composable
 private fun NativeProfilePage(profile:NativeProfile?,fg:Color,muted:Color,panel:Color,raised:Color,accent:Color,context:Context,s:NativeSession,data:NativeDataApi,onSaved:(NativeProfile)->Unit,onSignOut:()->Unit){
-    val scope= rememberCoroutineScope();var editing by remember{mutableStateOf(false)};var name by remember(profile){mutableStateOf(profile?.displayName.orEmpty())};var bio by remember(profile){mutableStateOf(profile?.bio.orEmpty())};var saving by remember{mutableStateOf(false)};var showExitPrompt by remember{mutableStateOf(false)};var avatar by remember{mutableStateOf(profile?.avatarUrl)};var banner by remember{mutableStateOf(profile?.bannerUrl)};var error by remember{mutableStateOf("")}
-    val avatarPicker= rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->if(uri!=null)scope.launch{try{val mime=context.contentResolver.getType(uri)?:"image/jpeg";val bytes=context.contentResolver.openInputStream(uri)?.use{it.readBytes()}?:throw IllegalStateException("Can't read image");avatar=data.uploadProfileImage(s,bytes,mime,"avatar_url")}catch(e:Exception){error=e.message?: "Image upload failed."}}}
-    val bannerPicker= rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->if(uri!=null)scope.launch{try{val mime=context.contentResolver.getType(uri)?:"image/jpeg";val bytes=context.contentResolver.openInputStream(uri)?.use{it.readBytes()}?:throw IllegalStateException("Can't read image");banner=data.uploadProfileImage(s,bytes,mime,"banner_url")}catch(e:Exception){error=e.message?: "Image upload failed."}}}
+    val scope= rememberCoroutineScope()
+    var editing by remember{mutableStateOf(false)}
+    var name by remember(profile){mutableStateOf(profile?.displayName.orEmpty())}
+    var bio by remember(profile){mutableStateOf(profile?.bio.orEmpty())}
+    var saving by remember{mutableStateOf(false)}
+    var showExitPrompt by remember{mutableStateOf(false)}
+    var avatar by remember{mutableStateOf(profile?.avatarUrl)}
+    var banner by remember{mutableStateOf(profile?.bannerUrl)}
+    var avatarBytes by remember{mutableStateOf<ByteArray?>(null)}
+    var bannerBytes by remember{mutableStateOf<ByteArray?>(null)}
+    var error by remember{mutableStateOf("")}
+
+    val avatarPicker=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->
+        if(uri!=null)try{avatarBytes=cropProfileImage(context,uri,1f);avatar=uri.toString();error=""}catch(e:Exception){error=e.message?:"Couldn't prepare profile photo."}
+    }
+    val bannerPicker=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->
+        if(uri!=null)try{bannerBytes=cropProfileImage(context,uri,3f);banner=uri.toString();error=""}catch(e:Exception){error=e.message?:"Couldn't prepare banner photo."}
+    }
+    suspend fun saveChanges(){
+        var avatarUrl=profile?.avatarUrl
+        var bannerUrl=profile?.bannerUrl
+        if(avatarBytes!=null)avatarUrl=data.uploadProfileImage(s,avatarBytes!!,"image/jpeg","avatar_url")
+        if(bannerBytes!=null)bannerUrl=data.uploadProfileImage(s,bannerBytes!!,"image/jpeg","banner_url")
+        data.saveProfile(s,name,bio)
+        avatarBytes=null;bannerBytes=null;avatar=avatarUrl;banner=bannerUrl
+        onSaved(NativeProfile(s.userId,profile?.username.orEmpty(),name,bio,avatarUrl,bannerUrl))
+    }
+    fun discardChanges(){
+        name=profile?.displayName.orEmpty();bio=profile?.bio.orEmpty()
+        avatar=profile?.avatarUrl;banner=profile?.bannerUrl
+        avatarBytes=null;bannerBytes=null;editing=false;showExitPrompt=false
+    }
+
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=18.dp),contentPadding=PaddingValues(bottom=22.dp)){
-        item{Box(Modifier.fillMaxWidth().height(126.dp).clip(RoundedCornerShape(17.dp)).background(raised).clickable{bannerPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},contentAlignment=Alignment.Center){if(!banner.isNullOrBlank())AsyncImage(banner,contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Crop);Text("Change banner",color=if(banner.isNullOrBlank())muted else Color.White,fontSize=11.sp)}}
-        item{Row(Modifier.fillMaxWidth().padding(top=12.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(82.dp).clip(CircleShape).background(raised).clickable{avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},contentAlignment=Alignment.Center){if(!avatar.isNullOrBlank())AsyncImage(avatar,contentDescription=null,modifier=Modifier.fillMaxSize().clip(CircleShape))else Text(profile?.displayName?.take(1)?.uppercase()?: "C",color=accent,fontSize=27.sp)};Spacer(Modifier.width(14.dp));Column(Modifier.weight(1f)){Text(profile?.displayName?: "Chit Chat member",color=fg,fontSize=21.sp,fontWeight=FontWeight.Bold);Text("@${profile?.username.orEmpty()}",color=muted,fontSize=12.sp)};TextButton(onClick={if(editing&&(name!=(profile?.displayName.orEmpty())||bio!=(profile?.bio.orEmpty())))showExitPrompt=true else editing=!editing}){Text(if(editing)"Close" else "Edit",color=accent)}}}
-        if(editing)item{Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(14.dp)).padding(13.dp)){OutlinedTextField(name,{name=it.take(40)},modifier=Modifier.fillMaxWidth(),label={Text("Display name")});Spacer(Modifier.height(8.dp));OutlinedTextField(bio,{bio=it.take(160)},modifier=Modifier.fillMaxWidth(),label={Text("Bio")},minLines=3);if(error.isNotBlank())Text(error,color=Color(0xFFE6A69C),fontSize=11.sp);Button(onClick={scope.launch{saving=true;try{data.saveProfile(s,name,bio);onSaved(NativeProfile(s.userId,profile?.username.orEmpty(),name,bio,avatar,banner));editing=false}catch(e:Exception){error=e.message?: "Save failed."}finally{saving=false}}},enabled=!saving&&name.isNotBlank(),modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=accent,contentColor=Color.Black)){Text(if(saving)"Saving..." else "Save changes")}}}
+        item{Box(Modifier.fillMaxWidth().height(126.dp).clip(RoundedCornerShape(17.dp)).background(raised).clickable(enabled=editing){bannerPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},contentAlignment=Alignment.Center){if(!banner.isNullOrBlank())AsyncImage(banner,contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Crop);if(editing)Text("Change banner",color=Color.White,fontSize=11.sp)}}
+        item{Row(Modifier.fillMaxWidth().padding(top=12.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(82.dp).clip(CircleShape).background(raised).clickable(enabled=editing){avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},contentAlignment=Alignment.Center){if(!avatar.isNullOrBlank())AsyncImage(avatar,contentDescription=null,modifier=Modifier.fillMaxSize().clip(CircleShape),contentScale=ContentScale.Crop)else Text(profile?.displayName?.take(1)?.uppercase()?: "C",color=accent,fontSize=27.sp)};Spacer(Modifier.width(14.dp));Column(Modifier.weight(1f)){Text(profile?.displayName?: "Chit Chat member",color=fg,fontSize=21.sp,fontWeight=FontWeight.Bold);Text("@${profile?.username.orEmpty()}",color=muted,fontSize=12.sp)};TextButton(onClick={if(editing&&(name!=(profile?.displayName.orEmpty())||bio!=(profile?.bio.orEmpty())||avatarBytes!=null||bannerBytes!=null))showExitPrompt=true else if(editing)discardChanges() else editing=true}){Text(if(editing)"Close" else "Edit",color=accent)}}}
+        if(editing)item{Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(14.dp)).padding(13.dp)){OutlinedTextField(name,{name=it.take(40)},modifier=Modifier.fillMaxWidth(),label={Text("Display name")});Spacer(Modifier.height(8.dp));OutlinedTextField(bio,{bio=it.take(160)},modifier=Modifier.fillMaxWidth(),label={Text("Bio")},minLines=3);Text("Profile photo is cropped square. Banner is cropped 3:1.",color=muted,fontSize=10.sp,modifier=Modifier.padding(top=8.dp));if(error.isNotBlank())Text(error,color=Color(0xFFE6A69C),fontSize=11.sp);Button(onClick={scope.launch{saving=true;try{saveChanges();editing=false;error=""}catch(e:Exception){error=e.message?: "Save failed."}finally{saving=false}}},enabled=!saving&&name.isNotBlank(),modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=accent,contentColor=Color.Black)){Text(if(saving)"Saving..." else "Save changes")}}}
         item{Spacer(Modifier.height(18.dp));Text("ACCOUNT",color=muted,fontSize=10.sp,letterSpacing=1.5.sp);Spacer(Modifier.height(8.dp));Surface(color=panel,shape=RoundedCornerShape(13.dp),modifier=Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp)){Text("Username",color=muted,fontSize=11.sp);Text("@${profile?.username.orEmpty()}",color=fg,fontSize=14.sp)}};Spacer(Modifier.height(16.dp));Text("ABOUT",color=muted,fontSize=10.sp,letterSpacing=1.5.sp);Text(profile?.bio?.ifBlank{"No bio yet."}?: "No bio yet.",color=fg,fontSize=13.sp,modifier=Modifier.padding(vertical=9.dp));OutlinedButton(onClick=onSignOut,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=fg)){Text("Sign out")}}
     }
-    if(showExitPrompt)AlertDialog(onDismissRequest={showExitPrompt=false},containerColor=panel,title={Text("Save profile changes?",color=fg)},text={Text("Your name or bio has unsaved changes.",color=muted)},confirmButton={Row{TextButton(onClick={scope.launch{saving=true;try{data.saveProfile(s,name,bio);onSaved(NativeProfile(s.userId,profile?.username.orEmpty(),name,bio,avatar,banner));editing=false;showExitPrompt=false}catch(e:Exception){error=e.message?: "Save failed."}finally{saving=false}}}){Text("Save and exit",color=accent)};TextButton(onClick={name=profile?.displayName.orEmpty();bio=profile?.bio.orEmpty();editing=false;showExitPrompt=false}){Text("Exit without saving",color=muted)}}},dismissButton={TextButton(onClick={showExitPrompt=false}){Text("Keep editing",color=muted)}})
+    if(showExitPrompt)AlertDialog(onDismissRequest={showExitPrompt=false},containerColor=panel,title={Text("Save profile changes?",color=fg)},text={Text("Your edits have not been saved yet.",color=muted)},confirmButton={Row{TextButton(onClick={scope.launch{saving=true;try{saveChanges();editing=false;showExitPrompt=false;error=""}catch(e:Exception){error=e.message?: "Save failed."}finally{saving=false}}}){Text("Save and exit",color=accent)};TextButton(onClick={discardChanges}){Text("Exit without saving",color=muted)}}},dismissButton={TextButton(onClick={showExitPrompt=false}){Text("Keep editing",color=muted)}})
+}
+
+private fun cropProfileImage(context:Context,uri:Uri,aspect:Float):ByteArray{
+    val source=context.contentResolver.openInputStream(uri)?.use{it.readBytes()}?:throw IllegalStateException("Can't read selected photo.")
+    val bitmap=android.graphics.BitmapFactory.decodeByteArray(source,0,source.size)?:throw IllegalStateException("That photo couldn't be opened.")
+    val sourceRatio=bitmap.width.toFloat()/bitmap.height.toFloat()
+    val cropWidth:Int
+    val cropHeight:Int
+    if(sourceRatio>aspect){cropHeight=bitmap.height;cropWidth=(bitmap.height*aspect).toInt()}else{cropWidth=bitmap.width;cropHeight=(bitmap.width/aspect).toInt()}
+    val x=(bitmap.width-cropWidth)/2
+    val y=(bitmap.height-cropHeight)/2
+    val cropped=android.graphics.Bitmap.createBitmap(bitmap,x,y,cropWidth,cropHeight)
+    val targetWidth=if(aspect==1f)800 else 1200
+    val targetHeight=if(aspect==1f)800 else 400
+    val scaled=android.graphics.Bitmap.createScaledBitmap(cropped,targetWidth,targetHeight,true)
+    val output=java.io.ByteArrayOutputStream()
+    scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG,90,output)
+    if(cropped!==bitmap)cropped.recycle()
+    if(scaled!==cropped)scaled.recycle()
+    bitmap.recycle()
+    return output.toByteArray()
 }
 
 @Composable
