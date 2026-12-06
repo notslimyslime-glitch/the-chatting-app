@@ -90,7 +90,7 @@ class NativeDataApi(context: Context) {
         require(missing.isEmpty()){"User not found: ${missing.joinToString(", ") { "@$it" }}"}
         if(found.size==1 && groupName.isNullOrBlank()){
             val other=found.first()["id"]!!.jsonPrimitive.content
-            val own=Json.parseToJsonElement(call("/rest/v1/conversation_members?select=conversation_id&user_id=eq.${s.userId}",s)).jsonArray.map{it.jsonObject["conversation_id"]!!.jsonPrimitive.content}
+            val own=Json.parseToJsonElement(call("/rest/v1/conversation_members?select=conversation_id,conversations!inner(type)&user_id=eq.${s.userId}&conversations.type=eq.direct",s)).jsonArray.map{it.jsonObject["conversation_id"]!!.jsonPrimitive.content}
             if(own.isNotEmpty()){
                 val existing=Json.parseToJsonElement(call("/rest/v1/conversation_members?select=conversation_id&user_id=eq.$other&conversation_id=in.(${own.joinToString(",")})",s)).jsonArray.firstOrNull()
                 if(existing!=null)return existing.jsonObject["conversation_id"]!!.jsonPrimitive.content
