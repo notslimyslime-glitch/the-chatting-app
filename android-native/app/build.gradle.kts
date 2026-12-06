@@ -5,7 +5,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-val supabaseUrl = System.getenv("CHITCHAT_SUPABASE_URL") ?: "https://kwaysvwqssqjlvcpamhh.supabase.co"
+val configuredSupabaseUrl = System.getenv("CHITCHAT_SUPABASE_URL")?.trim()?.trimEnd('/')
+// A localhost URL cannot work on a tester's phone. Only accept HTTPS endpoints.
+val supabaseUrl = configuredSupabaseUrl?.takeIf {
+    it.startsWith("https://", ignoreCase = true) &&
+        !it.contains("localhost", ignoreCase = true) &&
+        !it.contains("127.0.0.1") &&
+        !it.contains("10.0.2.2")
+} ?: "https://kwaysvwqssqjlvcpamhh.supabase.co"
 val supabaseKey = System.getenv("CHITCHAT_SUPABASE_PUBLISHABLE_KEY")
     ?: "sb_publishable_XU18u2E5oTIsIMXACIPvIQ_Fbwx_6cK"
 
@@ -17,8 +24,8 @@ android {
         applicationId = "app.chitchat.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0-native"
+        versionCode = 3
+        versionName = "0.2.1-native"
 
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabaseKey\"")
