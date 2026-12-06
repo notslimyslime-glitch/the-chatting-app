@@ -114,6 +114,10 @@ class NativeDataApi(context: Context) {
         if(!response.status.isSuccess())throw IllegalStateException(errorMessage(text))
         return id
     }
+    suspend fun loadMutualFriends(s:NativeSession,targetUserId:String):List<NativePerson>{
+        val response=call("/rest/v1/rpc/get_mutual_friends",s,HttpMethod.Post,buildJsonObject{put("target_user",targetUserId)})
+        return Json.parseToJsonElement(response).jsonArray.map{it.jsonObject.person()}
+    }
     suspend fun saveProfile(s:NativeSession,name:String,bio:String){
         call("/rest/v1/profiles?id=eq.${s.userId}",s,HttpMethod.Patch,buildJsonObject{put("display_name",name.trim().take(40));put("bio",bio.trim().take(160))},"return=minimal")
     }
