@@ -1,0 +1,229 @@
+package app.chitchat.mobile
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val NativeInk=Color(0xFF090B0A)
+private val NativePanel=Color(0xFF151A18)
+private val NativeRaised=Color(0xFF1C2420)
+private val NativeSage=Color(0xFFC8D9CE)
+private val NativeMuted=Color(0xFF89958E)
+private val NativeText=Color(0xFFF0F4F1)
+
+@Composable
+fun NativeChitChatApp(api:SupabaseApi) {
+    val context= LocalContext.current
+    val data= remember { NativeDataApi(context) }
+    val scope= rememberCoroutineScope()
+    var session by remember { mutableStateOf<NativeSession?>(null) }
+    var profile by remember { mutableStateOf<NativeProfile?>(null) }
+    var chats by remember { mutableStateOf<List<ConversationPreview>>(emptyList()) }
+    var friends by remember { mutableStateOf<List<NativeFriend>>(emptyList()) }
+    var stories by remember { mutableStateOf<List<NativeStory>>(emptyList()) }
+    var tab by remember { mutableStateOf("Chats") }
+    var activeChat by remember { mutableStateOf<ConversationPreview?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    var notice by remember { mutableStateOf("") }
+    var lightTheme by remember { mutableStateOf(false) }
+    var accent by remember { mutableStateOf(Color(0xFFD1D1D4)) }
+    var density by remember { mutableStateOf(false) }
+    var font by remember { mutableStateOf("System") }
+
+    fun reload(s:NativeSession) {
+        scope.launch {
+            try {
+                chats=api.loadConversations(s)
+                friends=data.loadFriends(s)
+                stories=data.loadStories(s)
+                profile=api.ensureProfile(s)
+            } catch(e:Exception){notice=e.message ?: "Couldn't refresh Chit Chat."}
+        }
+    }
+    LaunchedEffect(Unit) {
+        try {
+            val restored=api.restoreSession()
+            if(restored!=null){session=restored;profile=api.ensureProfile(restored);chats=api.loadConversations(restored);friends=data.loadFriends(restored);stories=data.loadStories(restored)}
+        } catch(e:Exception){notice=e.message ?: "Couldn't restore session."}
+        finally{loading=false}
+    }
+
+    val bg=if(lightTheme)Color(0xFFF4F5F3) else NativeInk
+    val panel=if(lightTheme)Color.White else NativePanel
+    val raised=if(lightTheme)Color(0xFFE8ECE8) else NativeRaised
+    val fg=if(lightTheme)Color(0xFF151A18) else NativeText
+    val muted=if(lightTheme)Color(0xFF68746C) else NativeMuted
+    val primary=accent
+
+    MaterialTheme(colorScheme=if(lightTheme) lightColorScheme(background=bg,surface=panel,primary=primary,onPrimary=Color.Black,onBackground=fg,onSurface=fg,secondary=muted) else darkColorScheme(background=bg,surface=panel,primary=primary,onPrimary=Color.Black,onBackground=fg,onSurface=fg,secondary=muted)) {
+        if(loading) {
+            Box(Modifier.fillMaxSize().background(bg),contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally){BrandMark();Spacer(Modifier.height(14.dp));CircularProgressIndicator(color=primary,strokeWidth=2.dp);Text("Getting things ready",color=muted,fontSize=12.sp)}}
+        } else if(session==null) {
+            NativeLogin(busy,notice,fg,muted,panel,primary){u,p->scope.launch{busy=true;notice="";try{val s=api.signInOrCreate(u,p);session=s;profile=api.ensureProfile(s);reload(s)}catch(e:Exception){notice=e.message ?: "Sign in failed."}finally{busy=false}}}
+        } else if(activeChat!=null) {
+            NativeFullChat(api,data,session!!,activeChat!!,chats,fg,muted,panel,raised,primary,{activeChat=null;reload(session!!)},{notice=it})
+        } else {
+            Scaffold(containerColor=bg,bottomBar={
+                NavigationBar(containerColor=panel,tonalElevation=0.dp) {
+                    listOf("Chats","Search","Friends","Profile","Settings").forEach { name->
+                        NavigationBarItem(selected=tab==name,onClick={tab=name;if(name=="Friends"||name=="Chats")reload(session!!)},icon={Text(when(name){"Chats"->"◌";"Search"->"⌕";"Friends"->"♧";"Profile"->"◎";else->"⚙"},fontSize=20.sp,color=if(tab==name)primary else muted)},label={Text(name,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=primary,selectedTextColor=primary,indicatorColor=raised,unselectedIconColor=muted,unselectedTextColor=muted))
+                    }
+                }
+            }) { padding->
+                Column(Modifier.fillMaxSize().background(bg).padding(padding)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal=19.dp,vertical=14.dp),verticalAlignment=Alignment.CenterVertically){
+                        BrandMark(36);Spacer(Modifier.width(11.dp));Column(Modifier.weight(1f)){Text(when(tab){"Chats"->"Messages";"Search"->"Find people";"Friends"->"Friends & requests";"Profile"->"Your profile";else->"Appearance"},fontSize=20.sp,fontWeight=FontWeight.Bold,color=fg);Text("CHIT CHAT",fontSize=9.sp,letterSpacing=2.sp,color=muted)}
+                        if(tab=="Chats") TextButton(onClick={reload(session!!);notice="Refreshing..."}){Text("Refresh",color=primary)}
+                    }
+                    when(tab){
+                        "Chats"->NativeInbox(chats,stories,session!!.userId,fg,muted,panel,raised,primary,onOpen={activeChat=it},onStory={story->NativeStoryDialog(story,fg,muted,panel,raised,primary,onDelete={scope.launch{data.deleteStory(session!!,story.id);reload(session!!)}})},onAddStory={NativeStoryCreateDialog(fg,muted,panel,primary){body,bgName->scope.launch{try{data.createStory(session!!,body,bgName);reload(session!!);notice="Story posted for 24 hours."}catch(e:Exception){notice=e.message?: "Couldn't post story."}}}},onNewChat={tab="Search"})
+                        "Search"->NativeSearch(data,session!!,friends,fg,muted,panel,raised,primary,onAction={person,action,friendId->scope.launch{try{data.friendAction(session!!,person.id,action,friendId);friends=data.loadFriends(session!!);notice=when(action){"send"->"Friend request sent";"accept"->"Request accepted";else->"Updated"} }catch(e:Exception){notice=e.message?: "Action failed."}}},onMessage={person->scope.launch{try{val id=data.createConversation(session!!,listOf(person.username));reload(session!!);activeChat=chats.firstOrNull{it.id==id} ?: api.loadConversations(session!!).firstOrNull{it.id==id};if(activeChat==null)notice="Chat created. Refresh your inbox."}catch(e:Exception){notice=e.message?: "Couldn't start chat."}}},onGroup={names,title->scope.launch{try{data.createConversation(session!!,names,title);reload(session!!);tab="Chats";notice="Group created."}catch(e:Exception){notice=e.message?: "Couldn't create group."}}})
+                        "Friends"->NativeFriends(friends,session!!.userId,fg,muted,panel,raised,primary,onAction={friend,action->scope.launch{try{data.friendAction(session!!,friend.person.id,action,friend.id);friends=data.loadFriends(session!!);notice="Friends updated."}catch(e:Exception){notice=e.message?: "Action failed."}}},onMessage={person->scope.launch{try{val id=data.createConversation(session!!,listOf(person.username));chats=api.loadConversations(session!!);activeChat=chats.firstOrNull{it.id==id};if(activeChat==null)notice="Chat created. Open it from Messages."}catch(e:Exception){notice=e.message?: "Couldn't open chat."}}})
+                        "Profile"->NativeProfilePage(profile,fg,muted,panel,raised,primary,context,session!!,data,{updated->profile=updated;notice="Profile saved."},{api.clearSession();session=null;profile=null;chats=emptyList();friends=emptyList();stories=emptyList();tab="Chats"})
+                        else->NativeSettings(lightTheme,accent,density,font,fg,muted,panel,raised,primary,{lightTheme=it},{accent=it},{density=it},{font=it})
+                    }
+                    if(notice.isNotBlank())Text(notice,color=primary,fontSize=11.sp,modifier=Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=6.dp).clickable{notice=""})
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NativeLogin(busy:Boolean,message:String,fg:Color,muted:Color,panel:Color,accent:Color,onLogin:(String,String)->Unit){
+    var username by remember{mutableStateOf("")};var password by remember{mutableStateOf("")}
+    Box(Modifier.fillMaxSize().background(NativeInk).imePadding(),contentAlignment=Alignment.Center){Column(Modifier.fillMaxWidth().padding(28.dp)){
+        BrandMark(58);Spacer(Modifier.height(26.dp));Text("Welcome to",color=muted);Text("Chit Chat",color=fg,fontSize=34.sp,fontWeight=FontWeight.Bold);Text("Your conversations, without the noise.",color=muted,fontSize=13.sp)
+        Spacer(Modifier.height(28.dp));Text("USERNAME",color=muted,fontSize=10.sp);OutlinedTextField(username,{username=it.lowercase().filter{c->c.isLetterOrDigit()||c=='_'}.take(24)},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("yourname")},colors=nativeFieldColors(fg,muted,panel,accent))
+        Spacer(Modifier.height(12.dp));Text("PASSWORD",color=muted,fontSize=10.sp);OutlinedTextField(password,{password=it},modifier=Modifier.fillMaxWidth(),singleLine=true,visualTransformation=PasswordVisualTransformation(),colors=nativeFieldColors(fg,muted,panel,accent))
+        if(message.isNotBlank())Text(message,color=Color(0xFFE6A69C),fontSize=12.sp,modifier=Modifier.padding(top=10.dp))
+        Spacer(Modifier.height(18.dp));Button(onClick={onLogin(username,password)},enabled=!busy&&username.length>=3&&password.length>=8,modifier=Modifier.fillMaxWidth().height(50.dp),colors=ButtonDefaults.buttonColors(containerColor=accent,contentColor=Color.Black)){if(busy)CircularProgressIndicator(Modifier.size(18.dp),color=Color.Black)else Text("Continue",fontWeight=FontWeight.Bold)}
+        Spacer(Modifier.height(12.dp));Text("New here? Your account is created when you continue.",color=muted,fontSize=11.sp)
+    }}
+}
+@Composable private fun nativeFieldColors(fg:Color,muted:Color,panel:Color,accent:Color)=OutlinedTextFieldDefaults.colors(focusedBorderColor=accent,unfocusedBorderColor=Color(0xFF39433D),focusedTextColor=fg,unfocusedTextColor=fg,cursorColor=accent,focusedContainerColor=panel,unfocusedContainerColor=panel,focusedPlaceholderColor=muted,unfocusedPlaceholderColor=muted)
+@Composable private fun BrandMark(size:Int=44){Box(Modifier.size(size.dp).background(NativeRaised,RoundedCornerShape((size/3).dp)),contentAlignment=Alignment.Center){Text("c.",color=NativeSage,fontSize=(size*.52).sp,fontWeight=FontWeight.ExtraBold)}}
+
+@Composable
+private fun NativeInbox(chats:List<ConversationPreview>,stories:List<NativeStory>,userId:String,fg:Color,muted:Color,panel:Color,raised:Color,accent:Color,onOpen:(ConversationPreview)->Unit,onStory:(NativeStory)->Unit,onAddStory:()->Unit,onNewChat:()->Unit){
+    Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){Text("Updates",color=fg,fontWeight=FontWeight.SemiBold);Spacer(Modifier.weight(1f));TextButton(onClick=onAddStory){Text("+ Add story",color=accent)}}
+    Row(Modifier.fillMaxWidth().height(98.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){Spacer(Modifier.width(3.dp));Column(Modifier.width(70.dp).clickable(onClick=onAddStory),horizontalAlignment=Alignment.CenterHorizontally){Box(Modifier.size(58.dp).background(raised,CircleShape),contentAlignment=Alignment.Center){Text("+",color=accent,fontSize=27.sp)};Text("Your story",color=muted,fontSize=10.sp)};stories.filter{it.userId!=userId}.distinctBy{it.userId}.take(12).forEach{story->Column(Modifier.width(70.dp).clickable{onStory(story)},horizontalAlignment=Alignment.CenterHorizontally){Box(Modifier.size(58.dp).background(raised,CircleShape),contentAlignment=Alignment.Center){if(story.person.avatarUrl!=null)AsyncImage(story.person.avatarUrl,contentDescription=null,modifier=Modifier.fillMaxSize().clip(CircleShape))else Text(story.person.displayName.take(1).uppercase(),color=accent)};Text(story.person.displayName.take(10),color=muted,fontSize=10.sp,maxLines=1)}}}
+    Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){Text("Chats",color=fg,fontWeight=FontWeight.SemiBold);Spacer(Modifier.weight(1f));TextButton(onClick=onNewChat){Text("+ New chat",color=accent)}}
+    if(chats.isEmpty())Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally){Text("✉",fontSize=36.sp,color=accent);Text("No conversations yet",color=fg,fontWeight=FontWeight.SemiBold);Text("Find someone and say hello.",color=muted,fontSize=12.sp)}}
+    else LazyColumn(contentPadding=PaddingValues(horizontal=14.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){items(chats,key={it.id}){chat->Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable{onOpen(chat)}.padding(10.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(47.dp).background(raised,CircleShape),contentAlignment=Alignment.Center){Text(if(chat.isGroup)"✣" else chat.title.take(1).uppercase(),color=accent,fontSize=17.sp)};Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(chat.title,color=fg,fontSize=14.sp,fontWeight=FontWeight.SemiBold);Text(chat.subtitle,color=muted,fontSize=11.sp)};if(chat.unread)Box(Modifier.size(8.dp).background(accent,CircleShape))};HorizontalDivider(color=muted.copy(alpha=.15f))}}
+}
+
+@Composable
+private fun NativeSearch(data:NativeDataApi,s:NativeSession,friends:List<NativeFriend>,fg:Color,muted:Color,panel:Color,raised:Color,accent:Color,onAction:(NativePerson,String,String?)->Unit,onMessage:(NativePerson)->Unit,onGroup:(List<String>,String)->Unit){
+    val scope= rememberCoroutineScope();var query by remember{mutableStateOf("")};var people by remember{mutableStateOf<List<NativePerson>>(emptyList())};var error by remember{mutableStateOf("")};var groupDialog by remember{mutableStateOf(false)}
+    LaunchedEffect(query){delay(250);try{people=data.searchPeople(s,query);error=""}catch(e:Exception){error=e.message?: "Search failed."}}
+    Column(Modifier.fillMaxSize().padding(horizontal=16.dp)){OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Search by username")},leadingIcon={Text("⌕",fontSize=21.sp,color=muted)},colors=nativeFieldColors(fg,muted,panel,accent),shape=RoundedCornerShape(16.dp));Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){Text(if(query.isBlank())"People you might know" else "Search results",color=fg,fontWeight=FontWeight.SemiBold);Spacer(Modifier.weight(1f));TextButton(onClick={groupDialog=true}){Text("Create group",color=accent)}}
+        if(error.isNotBlank())Text(error,color=Color(0xFFE6A69C),fontSize=12.sp)
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(4.dp)){items(people,key={it.id}){person->val relation=friends.firstOrNull{it.person.id==person.id};Row(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(13.dp)).padding(10.dp),verticalAlignment=Alignment.CenterVertically){Avatar(person.displayName,person.avatarUrl,raised,accent,42);Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)){Text(person.displayName,color=fg,fontWeight=FontWeight.SemiBold,fontSize=13.sp);Text("@${person.username}",color=muted,fontSize=11.sp)};when{relation?.status=="accepted"->TextButton(onClick={onMessage(person)}){Text("Message",color=accent)};relation?.requestedBy==s.userId->Text("Pending",color=muted,fontSize=11.sp);relation?.status=="pending"->TextButton(onClick={onAction(person,"accept",relation.id)}){Text("Accept",color=accent)};else->TextButton(onClick={onAction(person,"send",null)}){Text("Add",color=accent)}}}}
+        }
+    }
+    if(groupDialog)NativeGroupDialog(fg,muted,panel,accent,{groupDialog=false},onGroup)
+}
+@Composable private fun NativeGroupDialog(fg:Color,muted:Color,panel:Color,accent:Color,onDismiss:()->Unit,onCreate:(List<String>,String)->Unit){var names by remember{mutableStateOf("")};var title by remember{mutableStateOf("")};AlertDialog(onDismissRequest=onDismiss,containerColor=panel,title={Text("New group",color=fg)},text={Column{Text("Usernames, separated by commas",color=muted,fontSize=12.sp);OutlinedTextField(names,{names=it},placeholder={Text("alex, sam")});Spacer(Modifier.height(8.dp));OutlinedTextField(title,{title=it},placeholder={Text("Group name")})}},confirmButton={TextButton(onClick={onCreate(names.split(",").map{it.trim()},title);onDismiss()}){Text("Create",color=accent)}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel",color=muted)}})}
+
+@Composable
+private fun NativeFriends(friends:List<NativeFriend>,userId:String,fg:Color,muted:Color,panel:Color,raised:Color,accent:Color,onAction:(NativeFriend,String)->Unit,onMessage:(NativePerson)->Unit){
+    var filter by remember{mutableStateOf("All")};val visible=friends.filter{when(filter){"Friends"->it.status=="accepted";"Incoming"->it.status=="pending"&&it.requestedBy!=userId;"Sent"->it.status=="pending"&&it.requestedBy==userId;else->true}}
+    Column(Modifier.fillMaxSize().padding(horizontal=15.dp)){Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("All","Friends","Incoming","Sent").forEach{label->FilterChip(selected=filter==label,onClick={filter=label},label={Text(label,fontSize=11.sp)},colors=FilterChipDefaults.filterChipColors(selectedContainerColor=raised,selectedLabelColor=accent))}}
+        if(visible.isEmpty())Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("Nothing here yet.",color=muted,fontSize=13.sp)}
+        else LazyColumn(verticalArrangement=Arrangement.spacedBy(6.dp)){items(visible,key={it.id}){friend->Row(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(13.dp)).padding(10.dp),verticalAlignment=Alignment.CenterVertically){Avatar(friend.person.displayName,friend.person.avatarUrl,raised,accent,42);Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)){Text(friend.person.displayName,color=fg,fontWeight=FontWeight.SemiBold,fontSize=13.sp);Text("@${friend.person.username}",color=muted,fontSize=11.sp)};when{friend.status=="accepted"->TextButton(onClick={onMessage(friend.person)}){Text("Message",color=accent)};friend.requestedBy!=userId->TextButton(onClick={onAction(friend,"accept")}){Text("Accept",color=accent)};else->Text("Pending",color=muted,fontSize=11.sp)};if(friend.status=="accepted"||friend.requestedBy==userId)TextButton(onClick={onAction(friend,"remove")}){Text("×",color=muted)}}}}
+    }
+}
+
+@Composable private fun Avatar(name:String,url:String?,bg:Color,accent:Color,size:Int){Box(Modifier.size(size.dp).clip(CircleShape).background(bg),contentAlignment=Alignment.Center){if(!url.isNullOrBlank())AsyncImage(url,contentDescription=null,modifier=Modifier.fillMaxSize().clip(CircleShape))else Text(name.take(1).uppercase(),color=accent,fontWeight=FontWeight.Bold)}}
+
+@Composable
+private fun NativeProfilePage(profile:NativeProfile?,fg:Color,muted:Color,panel:Color,raised:Color,accent:Color,context:Context,s:NativeSession,data:NativeDataApi,onSaved:(NativeProfile)->Unit,onSignOut:()->Unit){
+    val scope= rememberCoroutineScope();var editing by remember{mutableStateOf(false)};var name by remember(profile){mutableStateOf(profile?.displayName.orEmpty())};var bio by remember(profile){mutableStateOf(profile?.bio.orEmpty())};var saving by remember{mutableStateOf(false)};var avatar by remember{mutableStateOf(profile?.avatarUrl)};var banner by remember{mutableStateOf(profile?.bannerUrl)};var error by remember{mutableStateOf("")}
+    val avatarPicker= rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->if(uri!=null)scope.launch{try{val bytes=context.contentResolver.openInputStream(uri)?.use{it.readBytes()}?:error("Can't read image");avatar=data.uploadProfileImage(s,bytes,"image/jpeg","avatar_url")}catch(e:Exception){error=e.message?: "Image upload failed."}}}
+    val bannerPicker= rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->if(uri!=null)scope.launch{try{val bytes=context.contentResolver.openInputStream(uri)?.use{it.readBytes()}?:error("Can't read image");banner=data.uploadProfileImage(s,bytes,"image/jpeg","banner_url")}catch(e:Exception){error=e.message?: "Image upload failed."}}}
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal=18.dp),contentPadding=PaddingValues(bottom=22.dp)){
+        item{Box(Modifier.fillMaxWidth().height(126.dp).clip(RoundedCornerShape(17.dp)).background(raised).clickable{bannerPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},contentAlignment=Alignment.Center){if(!banner.isNullOrBlank())AsyncImage(banner,contentDescription=null,modifier=Modifier.fillMaxSize());Text("Change banner",color=if(banner.isNullOrBlank())muted else Color.White,fontSize=11.sp)}}
+        item{Row(Modifier.fillMaxWidth().padding(top=12.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(82.dp).clip(CircleShape).background(raised).clickable{avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},contentAlignment=Alignment.Center){if(!avatar.isNullOrBlank())AsyncImage(avatar,contentDescription=null,modifier=Modifier.fillMaxSize().clip(CircleShape))else Text(profile?.displayName?.take(1)?.uppercase()?: "C",color=accent,fontSize=27.sp)};Spacer(Modifier.width(14.dp));Column(Modifier.weight(1f)){Text(profile?.displayName?: "Chit Chat member",color=fg,fontSize=21.sp,fontWeight=FontWeight.Bold);Text("@${profile?.username.orEmpty()}",color=muted,fontSize=12.sp)};TextButton(onClick={editing=!editing}){Text(if(editing)"Close" else "Edit",color=accent)}}}
+        if(editing)item{Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(14.dp)).padding(13.dp)){OutlinedTextField(name,{name=it.take(40)},modifier=Modifier.fillMaxWidth(),label={Text("Display name")});Spacer(Modifier.height(8.dp));OutlinedTextField(bio,{bio=it.take(160)},modifier=Modifier.fillMaxWidth(),label={Text("Bio")},minLines=3);if(error.isNotBlank())Text(error,color=Color(0xFFE6A69C),fontSize=11.sp);Button(onClick={scope.launch{saving=true;try{data.saveProfile(s,name,bio);onSaved(NativeProfile(s.userId,profile?.username.orEmpty(),name,bio,avatar,banner));editing=false}catch(e:Exception){error=e.message?: "Save failed."}finally{saving=false}}},enabled=!saving&&name.isNotBlank(),modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=accent,contentColor=Color.Black)){Text(if(saving)"Saving..." else "Save changes")}}}
+        item{Spacer(Modifier.height(18.dp));Text("ACCOUNT",color=muted,fontSize=10.sp,letterSpacing=1.5.sp);Spacer(Modifier.height(8.dp));Surface(color=panel,shape=RoundedCornerShape(13.dp),modifier=Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp)){Text("Username",color=muted,fontSize=11.sp);Text("@${profile?.username.orEmpty()}",color=fg,fontSize=14.sp)}};Spacer(Modifier.height(16.dp));Text("ABOUT",color=muted,fontSize=10.sp,letterSpacing=1.5.sp);Text(profile?.bio?.ifBlank{"No bio yet."}?: "No bio yet.",color=fg,fontSize=13.sp,modifier=Modifier.padding(vertical=9.dp));OutlinedButton(onClick=onSignOut,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=fg)){Text("Sign out")}}
+    }
+}
+
+@Composable
+private fun NativeSettings(light:Boolean,accent:Color,dense:Boolean,font:String,fg:Color,muted:Color,panel:Color,raised:Color,primary:Color,onTheme:(Boolean)->Unit,onAccent:(Color)->Unit,onDensity:(Boolean)->Unit,onFont:(String)->Unit){
+    val context=LocalContext.current;val prefs= remember{context.getSharedPreferences("chitchat-appearance",Context.MODE_PRIVATE)}
+    Column(Modifier.fillMaxSize().padding(horizontal=18.dp)){Text("THEME",color=muted,fontSize=10.sp,letterSpacing=1.5.sp);SettingLine("Light theme","Switch between dark and light",fg,muted){Switch(light,onTheme)};HorizontalDivider(color=muted.copy(alpha=.2f));Text("ACCENT COLOUR",color=muted,fontSize=10.sp,letterSpacing=1.5.sp,modifier=Modifier.padding(top=16.dp));Row(horizontalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.padding(vertical=12.dp)){listOf(Color(0xFFD1D1D4),Color(0xFFC8D9CE),Color(0xFF9BB7E0),Color(0xFFE2A7B5),Color(0xFFD8B47D),Color(0xFFB5A0E8)).forEach{c->Box(Modifier.size(34.dp).clip(CircleShape).background(c).clickable{onAccent(c);prefs.edit().putLong("accent",c.value.toLong()).apply()},contentAlignment=Alignment.Center){if(c==accent)Text("✓",color=Color.Black)}}};Text("LAYOUT",color=muted,fontSize=10.sp,letterSpacing=1.5.sp);SettingLine("Compact layout","Fit more chats on screen",fg,muted){Switch(dense,onDensity)};HorizontalDivider(color=muted.copy(alpha=.2f));Text("FONT",color=muted,fontSize=10.sp,modifier=Modifier.padding(top=14.dp));Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("System","Rounded","Serif","Mono").forEach{FilterChip(selected=font==it,onClick={onFont(it);prefs.edit().putString("font",it).apply()},label={Text(it,fontSize=10.sp)})}};Spacer(Modifier.height(20.dp));OutlinedButton(onClick={onTheme(false);onAccent(Color(0xFFD1D1D4));onDensity(false);onFont("System");prefs.edit().clear().apply()},modifier=Modifier.fillMaxWidth()){Text("Reset settings",color=fg)}}
+}
+@Composable private fun SettingLine(title:String,subtitle:String,fg:Color,muted:Color,control:@Composable()->Unit){Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(title,color=fg,fontWeight=FontWeight.SemiBold,fontSize=13.sp);Text(subtitle,color=muted,fontSize=11.sp)};control()}}
+
+@Composable
+private fun NativeStoryCreateDialog(fg:Color,muted:Color,panel:Color,accent:Color,onCreate:(String,String)->Unit){
+    var body by remember{mutableStateOf("")};var bg by remember{mutableStateOf("sage")}
+    AlertDialog(onDismissRequest={},containerColor=panel,title={Text("Your story",color=fg)},text={Column{OutlinedTextField(body,{body=it.take(240)},modifier=Modifier.fillMaxWidth(),placeholder={Text("Share a short update")},minLines=3);Row(horizontalArrangement=Arrangement.spacedBy(5.dp),modifier=Modifier.padding(top=10.dp)){listOf("sage","moss","clay","ocean","plum").forEach{FilterChip(selected=bg==it,onClick={bg=it},label={Text(it,fontSize=9.sp)})}};Text("Stories disappear after 24 hours.",color=muted,fontSize=11.sp)}},confirmButton={TextButton(onClick={onCreate(body,bg)}){Text("Post",color=accent)}},dismissButton={TextButton(onClick={onCreate("","sage")}){Text("Cancel",color=muted)}})
+}
+@Composable private fun NativeStoryDialog(story:NativeStory,fg:Color,muted:Color,panel:Color,raised:Color,accent:Color,onDelete:()->Unit){var show by remember{mutableStateOf(true)};if(show)AlertDialog(onDismissRequest={show=false},containerColor=panel,title={Text(story.person.displayName,color=fg)},text={Column(Modifier.fillMaxWidth().background(raised,RoundedCornerShape(16.dp)).padding(22.dp)){Text(story.body,color=fg,fontSize=21.sp,fontWeight=FontWeight.SemiBold);Text("Disappears after 24 hours",color=muted,fontSize=10.sp,modifier=Modifier.padding(top=20.dp))}},confirmButton={if(story.userId==story.person.id)TextButton(onClick={onDelete();show=false}){Text("Delete",color=accent)}},dismissButton={TextButton(onClick={show=false}){Text("Close",color=muted)}})}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun NativeFullChat(api:SupabaseApi,data:NativeDataApi,s:NativeSession,chat:ConversationPreview,chats:List<ConversationPreview>,fg:Color,muted:Color,panel:Color,raised:Color,accent:Color,onBack:()->Unit,onNotice:(String)->Unit){
+    val scope= rememberCoroutineScope();val context=LocalContext.current;val listState= androidx.compose.foundation.lazy.rememberLazyListState()
+    var messages by remember(chat.id){mutableStateOf<List<NativeMessage>>(emptyList())};var draft by remember{mutableStateOf("")};var reply by remember{mutableStateOf<NativeMessage?>(null)};var sending by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")};var actionMessage by remember{mutableStateOf<NativeMessage?>(null)};var editText by remember{mutableStateOf("")};var mediaViewer by remember{mutableStateOf<String?>(null)};var reactions by remember{mutableStateOf<Map<String,List<NativeReaction>>>(emptyMap())}
+    suspend fun refresh(){messages=api.loadMessages(s,chat.id);api.markConversationRead(s,chat.id);reactions=messages.associate{it.id to runCatching{data.loadReactions(s,it.id)}.getOrDefault(emptyList())}}
+    LaunchedEffect(chat.id){try{refresh()}catch(e:Exception){error=e.message?: "Couldn't load messages."}}
+    LaunchedEffect(chat.id){while(true){delay(4000);runCatching{refresh()}}}
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri:Uri?->if(uri!=null)scope.launch{sending=true;try{val mime=context.contentResolver.getType(uri)?: "image/jpeg";val kind=if(mime.startsWith("video/"))"video" else "image";val bytes=context.contentResolver.openInputStream(uri)?.use{it.readBytes()}?:error("Cannot read selected media");val sent=data.sendMedia(s,chat.id,bytes,mime,kind,reply?.id);messages=api.loadMessages(s,chat.id);reply=null}catch(e:Exception){error=e.message?: "Upload failed."}finally{sending=false}}}
+    Column(Modifier.fillMaxSize().background(NativeInk).imePadding()){
+        Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically){Text("‹",color=accent,fontSize=30.sp,modifier=Modifier.clickable(onClick=onBack));Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)){Text(chat.title,color=fg,fontWeight=FontWeight.SemiBold,fontSize=15.sp);Text(if(chat.isGroup)"Group conversation" else "Direct message",color=muted,fontSize=10.sp)};Text("↻",color=accent,modifier=Modifier.clickable{scope.launch{runCatching{refresh()}.onFailure{error=it.message?: "Refresh failed"}}}.padding(8.dp))}
+        HorizontalDivider(color=muted.copy(alpha=.18f))
+        if(error.isNotBlank())Text(error,color=Color(0xFFE6A69C),fontSize=11.sp,modifier=Modifier.padding(horizontal=12.dp,vertical=3.dp))
+        if(messages.isEmpty())Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("Say hello. Your conversation starts here.",color=muted,fontSize=13.sp)}
+        else LazyColumn(state=listState,reverseLayout=true,modifier=Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(horizontal=12.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){items(messages.asReversed(),key={it.id}){m->val mine=m.senderId==s.userId;Row(Modifier.fillMaxWidth(),horizontalArrangement=if(mine)Arrangement.End else Arrangement.Start){Column(Modifier.widthIn(max=310.dp).clip(RoundedCornerShape(16.dp)).background(if(mine)Color(0xFF29483B) else raised).combinedClickable(onClick={if(m.attachmentUrl!=null)scope.launch{runCatching{mediaViewer=data.signedMediaUrl(s,m.attachmentUrl)}.onFailure{error=it.message?: "Media unavailable"}}},onLongClick={actionMessage=m}).padding(horizontal=12.dp,vertical=9.dp)){
+            if(m.replyToPreview(reply,messages).isNotBlank())Text(m.replyToPreview(reply,messages),color=muted,fontSize=10.sp)
+            when(m.messageType){"image","video"->Text(if(m.messageType=="image")"▧ Photo" else "▶ Video",color=fg,fontSize=14.sp,modifier=Modifier.clickable{scope.launch{runCatching{mediaViewer=data.signedMediaUrl(s,m.attachmentUrl?:return@launch)}.onFailure{error=it.message?: "Media unavailable"}}});"sticker"->Text(m.body,color=fg,fontSize=28.sp);else->Text(m.body,color=fg,fontSize=14.sp)}
+            Text(if(m.editedAt!=null)"Edited · ${m.createdAt.take(16).takeLast(5)}" else m.createdAt.take(16).takeLast(5),color=muted,fontSize=9.sp,modifier=Modifier.align(Alignment.End))
+            val rr=reactions[m.id].orEmpty();if(rr.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){rr.forEach{r->Text("${r.emoji} ${r.count}",color=if(r.mine)accent else muted,fontSize=10.sp,modifier=Modifier.clickable{scope.launch{data.toggleReaction(s,m.id,r.emoji);refresh()}})}}
+        }}}
+        if(reply!=null)Row(Modifier.fillMaxWidth().background(raised).padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){Text("Replying: ${reply!!.body.take(60).ifBlank{"Attachment"}}",color=muted,fontSize=10.sp,modifier=Modifier.weight(1f));Text("×",color=accent,modifier=Modifier.clickable{reply=null})}
+        Row(Modifier.fillMaxWidth().background(panel).padding(horizontal=8.dp,vertical=8.dp),verticalAlignment=Alignment.Bottom){TextButton(onClick={picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))}){Text("+",color=accent,fontSize=22.sp)};OutlinedTextField(draft,{draft=it.take(10000)},modifier=Modifier.weight(1f),placeholder={Text("Message")},maxLines=4,shape=RoundedCornerShape(22.dp),colors=nativeFieldColors(fg,muted,panel,accent));TextButton(onClick={scope.launch{if(!sending&&draft.isNotBlank()){sending=true;try{api.sendTextMessage(s,chat.id,draft);draft="";reply=null;refresh()}catch(e:Exception){error=e.message?: "Send failed."}finally{sending=false}}}}){Text(if(sending)"…" else "↑",color=accent,fontSize=21.sp)}}
+    }
+    if(actionMessage!=null)AlertDialog(onDismissRequest={actionMessage=null},containerColor=panel,title={Text("Message actions",color=fg)},text={Column{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("👍","❤️","😂","🔥","😮","🙏").forEach{emoji->Text(emoji,modifier=Modifier.clickable{scope.launch{data.toggleReaction(s,actionMessage!!.id,emoji);refresh();actionMessage=null}})}};TextButton(onClick={reply=actionMessage;actionMessage=null}){Text("Reply",color=accent)};TextButton(onClick={editText=actionMessage!!.body;actionMessage=actionMessage!!.copy(body="");}){Text("Edit",color=accent)};TextButton(onClick={scope.launch{runCatching{data.deleteMessage(s,actionMessage!!.id);refresh()}.onFailure{error=it.message?: "Delete failed"};actionMessage=null}}){Text("Delete for everyone",color=accent)};TextButton(onClick={scope.launch{runCatching{data.forwardMessage(s,actionMessage!!,chats.firstOrNull{it.id!=chat.id}?.id?:throw Exception("Start another chat first."))}.onFailure{error=it.message?: "Forward failed"};actionMessage=null}}){Text("Forward to next chat",color=accent)}}},confirmButton={TextButton(onClick={actionMessage=null}){Text("Close",color=muted)}})
+    if(editText.isNotEmpty() || actionMessage?.body=="") {
+        AlertDialog(onDismissRequest={editText="";actionMessage=null},containerColor=panel,title={Text("Edit message",color=fg)},text={OutlinedTextField(editText,{editText=it},modifier=Modifier.fillMaxWidth())},confirmButton={TextButton(onClick={scope.launch{runCatching{data.editMessage(s,actionMessage!!.id,editText);refresh()}.onFailure{error=it.message?: "Edit failed"};editText="";actionMessage=null}}){Text("Save",color=accent)}},dismissButton={TextButton(onClick={editText="";actionMessage=null}){Text("Cancel",color=muted)}})
+    }
+    if(mediaViewer!=null)Dialog(onDismissRequest={mediaViewer=null}){Column(Modifier.fillMaxWidth().background(Color.Black,RoundedCornerShape(12.dp)).padding(8.dp),horizontalAlignment=Alignment.End){TextButton(onClick={mediaViewer=null}){Text("Close",color=Color.White)};AsyncImage(mediaViewer,contentDescription="Shared media",modifier=Modifier.fillMaxWidth().heightIn(max=560.dp))}}
+}
+private fun NativeMessage.replyToPreview(reply:NativeMessage?,all:List<NativeMessage>):String = ""
