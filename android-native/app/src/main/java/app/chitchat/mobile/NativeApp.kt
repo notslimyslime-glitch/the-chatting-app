@@ -128,7 +128,7 @@ fun NativeChitChatApp(api:SupabaseApi) {
         }
         if(createStoryOpen && session!=null) NativeStoryCreateDialog(fg,muted,panel,primary,onDismiss={createStoryOpen=false}){body,bgName->scope.launch{try{data.createStory(session!!,body,bgName);reload(session!!);notice="Story posted for 24 hours."}catch(e:Exception){notice=e.message?: "Couldn't post story."}};createStoryOpen=false}
         selectedStory?.let { story -> NativeStoryDialog(story,session!!.userId,fg,muted,panel,raised,primary,onDelete={scope.launch{data.deleteStory(session!!,story.id);selectedStory=null;reload(session!!)}}){selectedStory=null} }
-        selectedPerson?.let { person -> NativePersonProfileDialog(person,session!!.userId,friends,data,fg,muted,panel,raised,primary,onDismiss={selectedPerson=null},onAction={action,friendId->scope.launch{try{data.friendAction(session!!,person.id,action,friendId);friends=data.loadFriends(session!!)}catch(e:Exception){notice=e.message?: "Friend action failed."}}},onMessage={scope.launch{try{val id=data.createConversation(session!!,listOf(person.username));chats=api.loadConversations(session!!);activeChat=chats.firstOrNull{it.id==id};selectedPerson=null}catch(e:Exception){notice=e.message?: "Couldn't open chat."}}}) }
+        selectedPerson?.let { person -> NativePersonProfileDialog(person,session!!,friends,data,fg,muted,panel,raised,primary,onDismiss={selectedPerson=null},onAction={action,friendId->scope.launch{try{data.friendAction(session!!,person.id,action,friendId);friends=data.loadFriends(session!!)}catch(e:Exception){notice=e.message?: "Friend action failed."}}},onMessage={scope.launch{try{val id=data.createConversation(session!!,listOf(person.username));chats=api.loadConversations(session!!);activeChat=chats.firstOrNull{it.id==id};selectedPerson=null}catch(e:Exception){notice=e.message?: "Couldn't open chat."}}}) }
     }
 }
 
@@ -169,9 +169,9 @@ private fun NativeSearch(data:NativeDataApi,s:NativeSession,friends:List<NativeF
     if(groupDialog)NativeGroupDialog(fg,muted,panel,accent,{groupDialog=false},onGroup)
 }
 @Composable
-private fun NativePersonProfileDialog(person:NativePerson,userId:String,friends:List<NativeFriend>,data:NativeDataApi,fg:Color,muted:Color,panel:Color,raised:Color,accent:Color,onDismiss:()->Unit,onAction:(String,String?)->Unit,onMessage:()->Unit){
+private fun NativePersonProfileDialog(person:NativePerson,session:NativeSession,friends:List<NativeFriend>,data:NativeDataApi,fg:Color,muted:Color,panel:Color,raised:Color,accent:Color,onDismiss:()->Unit,onAction:(String,String?)->Unit,onMessage:()->Unit){
     var mutuals by remember(person.id){mutableStateOf<List<NativePerson>>(emptyList())}
-    LaunchedEffect(person.id){mutuals=runCatching{data.loadMutualFriends(NativeSession("", "", 0L, userId, ""),person.id)}.getOrDefault(emptyList())}
+    LaunchedEffect(person.id){mutuals=runCatching{data.loadMutualFriends(session,person.id)}.getOrDefault(emptyList())}
     val relation=friends.firstOrNull{it.person.id==person.id}
     AlertDialog(onDismissRequest=onDismiss,containerColor=panel,title={Text("Profile",color=fg)},text={Column(Modifier.fillMaxWidth().heightIn(max=440.dp),horizontalAlignment=Alignment.CenterHorizontally){
         Box(Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(12.dp)).background(raised),contentAlignment=Alignment.Center){if(!person.bannerUrl.isNullOrBlank())AsyncImage(person.bannerUrl,contentDescription=null,modifier=Modifier.fillMaxSize());else Text("CHIT CHAT",color=muted,fontSize=10.sp,letterSpacing=2.sp)}
@@ -179,7 +179,7 @@ private fun NativePersonProfileDialog(person:NativePerson,userId:String,friends:
         if(person.bio.isNotBlank())Text(person.bio,color=fg,fontSize=13.sp,modifier=Modifier.padding(top=10.dp))
         Text("${mutuals.size} mutual friends",color=accent,fontSize=11.sp,modifier=Modifier.padding(top=12.dp))
         mutuals.take(5).forEach{Text("@${it.username}",color=muted,fontSize=11.sp)}
-    }},confirmButton={when{relation?.status=="accepted"->TextButton(onClick=onMessage){Text("Message",color=accent)};relation?.requestedBy==userId->TextButton(onClick={},enabled=false){Text("Request sent",color=muted)};relation?.status=="pending"->TextButton(onClick={onAction("accept",relation.id);onDismiss()}){Text("Accept request",color=accent)};else->TextButton(onClick={onAction("send",null);onDismiss()}){Text("Add friend",color=accent)}}},dismissButton={TextButton(onClick=onDismiss){Text("Close",color=muted)}})
+    }},confirmButton={when{relation?.status=="accepted"->TextButton(onClick=onMessage){Text("Message",color=accent)};relation?.requestedBy==session.userId->TextButton(onClick={},enabled=false){Text("Request sent",color=muted)};relation?.status=="pending"->TextButton(onClick={onAction("accept",relation.id);onDismiss()}){Text("Accept request",color=accent)};else->TextButton(onClick={onAction("send",null);onDismiss()}){Text("Add friend",color=accent)}}},dismissButton={TextButton(onClick=onDismiss){Text("Close",color=muted)}})
 }
 
 @Composable private fun NativeGroupDialog(fg:Color,muted:Color,panel:Color,accent:Color,onDismiss:()->Unit,onCreate:(List<String>,String)->Unit){var names by remember{mutableStateOf("")};var title by remember{mutableStateOf("")};AlertDialog(onDismissRequest=onDismiss,containerColor=panel,title={Text("New group",color=fg)},text={Column{Text("Usernames, separated by commas",color=muted,fontSize=12.sp);OutlinedTextField(names,{names=it},placeholder={Text("alex, sam")});Spacer(Modifier.height(8.dp));OutlinedTextField(title,{title=it},placeholder={Text("Group name")})}},confirmButton={TextButton(onClick={onCreate(names.split(",").map{it.trim()},title);onDismiss()}){Text("Create",color=accent)}},dismissButton={TextButton(onClick=onDismiss){Text("Cancel",color=muted)}})}
