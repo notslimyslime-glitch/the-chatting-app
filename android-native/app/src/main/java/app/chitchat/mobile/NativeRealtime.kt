@@ -149,6 +149,7 @@ class NativeRealtimeApi {
         socket.send(Frame.Text(buildJsonObject {
             put("topic", topic)
             put("event", "presence")
+            put("join_ref", "1")
             put("payload", buildJsonObject {
                 put("event", "track")
                 put("payload", buildJsonObject {
