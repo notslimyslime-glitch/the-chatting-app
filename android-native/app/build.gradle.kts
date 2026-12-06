@@ -14,6 +14,8 @@ val supabaseUrl = configuredSupabaseUrl?.takeIf {
         !it.contains("10.0.2.2")
 } ?: "https://kwaysvwqssqjlvcpamhh.supabase.co"
 val supabaseKey = System.getenv("CHITCHAT_SUPABASE_PUBLISHABLE_KEY")
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
     ?: "sb_publishable_XU18u2E5oTIsIMXACIPvIQ_Fbwx_6cK"
 
 android {
@@ -24,8 +26,8 @@ android {
         applicationId = "app.chitchat.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.1-native"
+        versionCode = 4
+        versionName = "0.2.2-native"
 
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabaseKey\"")
