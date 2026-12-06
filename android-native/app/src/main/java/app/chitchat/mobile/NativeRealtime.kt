@@ -10,7 +10,11 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.send
 import io.ktor.http.encodeURLQueryComponent
-import kotlinx.coroutines.channels.consumeEach
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 
 class NativeRealtimeConnection internal constructor(
@@ -38,6 +42,19 @@ class NativeRealtimeConnection internal constructor(
         onTyping: (String) -> Unit,
         onPresence: (Boolean) -> Unit
     ) {
+        val heartbeat = CoroutineScope(Dispatchers.IO).launch {
+            var ref = 3
+            while (true) {
+                delay(25_000)
+                socket.send(Frame.Text(buildJsonObject {
+                    put("topic", "phoenix")
+                    put("event", "heartbeat")
+                    put("payload", buildJsonObject {})
+                    put("ref", (ref++).toString())
+                }.toString()))
+            }
+        }
+        try {
         for (frame in socket.incoming) {
             if (frame !is Frame.Text) continue
             val root = runCatching { json.parseToJsonElement(frame.readText()).jsonObject }.getOrNull() ?: continue
@@ -65,6 +82,7 @@ class NativeRealtimeConnection internal constructor(
                 }
             }
         }
+        } finally { heartbeat.cancel() }
     }
 
     suspend fun close() {
