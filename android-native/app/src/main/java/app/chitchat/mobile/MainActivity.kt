@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
                     secondary = Muted
                 )
             ) {
-                ChitChatRoot(api)
+                NativeChitChatApp(api)
             }
         }
     }
