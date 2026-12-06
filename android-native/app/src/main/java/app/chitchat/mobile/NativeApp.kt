@@ -47,6 +47,7 @@ private val NativeText=Color(0xFFF0F4F1)
 fun NativeChitChatApp(api:SupabaseApi) {
     val context= LocalContext.current
     val data= remember { NativeDataApi(context) }
+    val appearancePrefs= remember { context.getSharedPreferences("chitchat-appearance",Context.MODE_PRIVATE) }
     val scope= rememberCoroutineScope()
     var session by remember { mutableStateOf<NativeSession?>(null) }
     var profile by remember { mutableStateOf<NativeProfile?>(null) }
@@ -60,10 +61,10 @@ fun NativeChitChatApp(api:SupabaseApi) {
     var notice by remember { mutableStateOf("") }
     var selectedStory by remember { mutableStateOf<NativeStory?>(null) }
     var createStoryOpen by remember { mutableStateOf(false) }
-    var lightTheme by remember { mutableStateOf(false) }
-    var accent by remember { mutableStateOf(Color(0xFFD1D1D4)) }
-    var density by remember { mutableStateOf(false) }
-    var font by remember { mutableStateOf("System") }
+    var lightTheme by remember { mutableStateOf(appearancePrefs.getBoolean("light",false)) }
+    var accent by remember { mutableStateOf(runCatching { Color(android.graphics.Color.parseColor(appearancePrefs.getString("accentHex","#D1D1D4"))) }.getOrDefault(Color(0xFFD1D1D4))) }
+    var density by remember { mutableStateOf(appearancePrefs.getBoolean("dense",false)) }
+    var font by remember { mutableStateOf(appearancePrefs.getString("font","System") ?: "System") }
 
     fun reload(s:NativeSession) {
         scope.launch {
@@ -115,7 +116,7 @@ fun NativeChitChatApp(api:SupabaseApi) {
                         "Search"->NativeSearch(data,session!!,friends,fg,muted,panel,raised,primary,onAction={person,action,friendId->scope.launch{try{data.friendAction(session!!,person.id,action,friendId);friends=data.loadFriends(session!!);notice=when(action){"send"->"Friend request sent";"accept"->"Request accepted";else->"Updated"} }catch(e:Exception){notice=e.message?: "Action failed."}}},onMessage={person->scope.launch{try{val id=data.createConversation(session!!,listOf(person.username));reload(session!!);activeChat=chats.firstOrNull{it.id==id} ?: api.loadConversations(session!!).firstOrNull{it.id==id};if(activeChat==null)notice="Chat created. Refresh your inbox."}catch(e:Exception){notice=e.message?: "Couldn't start chat."}}},onGroup={names,title->scope.launch{try{data.createConversation(session!!,names,title);reload(session!!);tab="Chats";notice="Group created."}catch(e:Exception){notice=e.message?: "Couldn't create group."}}})
                         "Friends"->NativeFriends(friends,session!!.userId,fg,muted,panel,raised,primary,onAction={friend,action->scope.launch{try{data.friendAction(session!!,friend.person.id,action,friend.id);friends=data.loadFriends(session!!);notice="Friends updated."}catch(e:Exception){notice=e.message?: "Action failed."}}},onMessage={person->scope.launch{try{val id=data.createConversation(session!!,listOf(person.username));chats=api.loadConversations(session!!);activeChat=chats.firstOrNull{it.id==id};if(activeChat==null)notice="Chat created. Open it from Messages."}catch(e:Exception){notice=e.message?: "Couldn't open chat."}}})
                         "Profile"->NativeProfilePage(profile,fg,muted,panel,raised,primary,context,session!!,data,{updated->profile=updated;notice="Profile saved."},{api.clearSession();session=null;profile=null;chats=emptyList();friends=emptyList();stories=emptyList();tab="Chats"})
-                        else->NativeSettings(lightTheme,accent,density,font,fg,muted,panel,raised,primary,{lightTheme=it},{accent=it},{density=it},{font=it})
+                        else->NativeSettings(lightTheme,accent,density,font,fg,muted,panel,raised,primary,{lightTheme=it;appearancePrefs.edit().putBoolean("light",it).apply()},{accent=it;val rgb=android.graphics.Color.rgb((it.red*255).toInt(),(it.green*255).toInt(),(it.blue*255).toInt());appearancePrefs.edit().putString("accentHex",String.format(Locale.US,"#%06X",0xFFFFFF and rgb)).apply()},{density=it;appearancePrefs.edit().putBoolean("dense",it).apply()},{font=it;appearancePrefs.edit().putString("font",it).apply()})
                     }
                     if(notice.isNotBlank())Text(notice,color=primary,fontSize=11.sp,modifier=Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=6.dp).clickable{notice=""})
                 }
