@@ -19,6 +19,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -296,7 +298,7 @@ private fun cropProfileImage(context:Context,uri:Uri,aspect:Float):ByteArray{
 private fun NativeSettings(light:Boolean,customTheme:Boolean,customBgHex:String,accent:Color,dense:Boolean,font:String,bubbleStyle:String,bubbleHex:String,messageSize:String,wallpaperHex:String,iconStyle:String,navOrder:String,reduceMotion:Boolean,fg:Color,muted:Color,panel:Color,raised:Color,primary:Color,onTheme:(String)->Unit,onCustomBg:(String)->Unit,onAccent:(Color)->Unit,onDensity:(Boolean)->Unit,onFont:(String)->Unit,onBubbleStyle:(String)->Unit,onBubbleColor:(String)->Unit,onMessageSize:(String)->Unit,onWallpaper:(String)->Unit,onIconStyle:(String)->Unit,onNavOrder:(String)->Unit,onReduceMotion:(Boolean)->Unit){
     val context=LocalContext.current
     val prefs=remember{context.getSharedPreferences("chitchat-appearance",Context.MODE_PRIVATE)}
-    Column(Modifier.fillMaxSize().padding(horizontal=18.dp)){
+    Column(Modifier.fillMaxSize().padding(horizontal=18.dp).verticalScroll(rememberScrollState())){
         Text("THEME & COLOUR",color=muted,fontSize=10.sp,letterSpacing=1.5.sp)
         Row(horizontalArrangement=Arrangement.spacedBy(5.dp),modifier=Modifier.padding(vertical=10.dp)){listOf("dark","light","custom").forEach{v->FilterChip(selected=if(v=="light")light else if(v=="custom")customTheme else !light&&!customTheme,onClick={onTheme(v)},label={Text(v.replaceFirstChar{it.uppercase()},fontSize=10.sp)})}}
         if(customTheme){Text("CUSTOM BACKGROUND",color=muted,fontSize=10.sp);Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.padding(vertical=8.dp)){listOf("#101014","#17171B","#18231E","#172533","#241C29").forEach{hex->Box(Modifier.size(32.dp).clip(CircleShape).background(Color(android.graphics.Color.parseColor(hex))).clickable{onCustomBg(hex)},contentAlignment=Alignment.Center){if(customBgHex==hex)Text("✓",color=Color.White)}}}}
