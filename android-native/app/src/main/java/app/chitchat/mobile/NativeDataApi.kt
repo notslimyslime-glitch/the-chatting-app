@@ -180,6 +180,7 @@ class NativeDataApi(context: Context) {
         return if(signed.startsWith("http"))signed else "$base/storage/v1$signed"
     }
     suspend fun forwardMessage(s:NativeSession,message:NativeMessage,targetId:String){
+        require(message.attachmentUrl==null) { "Forwarding media files isn't supported yet. Text and stickers can be forwarded." }
         call("/rest/v1/messages",s,HttpMethod.Post,buildJsonObject{put("conversation_id",targetId);put("sender_id",s.userId);put("body",message.body);put("message_type",message.messageType);if(message.attachmentUrl!=null)put("attachment_url",message.attachmentUrl)},"return=minimal")
     }
     private fun JsonObject.toMessage()=NativeMessage(
@@ -188,6 +189,7 @@ class NativeDataApi(context: Context) {
         messageType=this["message_type"]?.jsonPrimitive?.contentOrNull?:"text",
         attachmentUrl=this["attachment_url"]?.jsonPrimitive?.contentOrNull,
         createdAt=this["created_at"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-        editedAt=this["edited_at"]?.jsonPrimitive?.contentOrNull
+        editedAt=this["edited_at"]?.jsonPrimitive?.contentOrNull,
+        replyToMessageId=this["reply_to_message_id"]?.jsonPrimitive?.contentOrNull
     )
 }
