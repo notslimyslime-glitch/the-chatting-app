@@ -52,7 +52,9 @@ data class NativeMessage(
 
 class SupabaseApi(context: Context) {
     private val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
-    private val publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
+    private val publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim().also {
+        require(it.isNotEmpty()) { "Supabase publishable key is missing from this build." }
+    }
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val client = HttpClient(Android) {
         // Supabase requires the project publishable key on every request.
@@ -102,6 +104,7 @@ class SupabaseApi(context: Context) {
         if (current.expiresAt > System.currentTimeMillis() / 1000L + 90L) return current
         return try {
             val response = client.post("$baseUrl/auth/v1/token?grant_type=refresh_token") {
+                header("apikey", publishableKey)
                 contentType(ContentType.Application.Json)
                 setBody(buildJsonObject { put("refresh_token", current.refreshToken) })
             }
@@ -126,6 +129,7 @@ class SupabaseApi(context: Context) {
         val email = "$username@users.chitchat.invalid"
 
         val login = client.post("$baseUrl/auth/v1/token?grant_type=password") {
+            header("apikey", publishableKey)
             contentType(ContentType.Application.Json)
             setBody(buildJsonObject {
                 put("email", email)
