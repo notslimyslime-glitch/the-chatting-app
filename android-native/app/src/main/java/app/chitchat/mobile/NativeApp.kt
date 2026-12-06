@@ -174,7 +174,7 @@ private fun NativePersonProfileDialog(person:NativePerson,session:NativeSession,
     LaunchedEffect(person.id){mutuals=runCatching{data.loadMutualFriends(session,person.id)}.getOrDefault(emptyList())}
     val relation=friends.firstOrNull{it.person.id==person.id}
     AlertDialog(onDismissRequest=onDismiss,containerColor=panel,title={Text("Profile",color=fg)},text={Column(Modifier.fillMaxWidth().heightIn(max=440.dp),horizontalAlignment=Alignment.CenterHorizontally){
-        Box(Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(12.dp)).background(raised),contentAlignment=Alignment.Center){if(!person.bannerUrl.isNullOrBlank())AsyncImage(person.bannerUrl,contentDescription=null,modifier=Modifier.fillMaxSize());else Text("CHIT CHAT",color=muted,fontSize=10.sp,letterSpacing=2.sp)}
+        Box(Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(12.dp)).background(raised),contentAlignment=Alignment.Center){if(!person.bannerUrl.isNullOrBlank())AsyncImage(person.bannerUrl,contentDescription=null,modifier=Modifier.fillMaxSize()) else Text("CHIT CHAT",color=muted,fontSize=10.sp,letterSpacing=2.sp)}
         Spacer(Modifier.height(10.dp));Avatar(person.displayName,person.avatarUrl,raised,accent,72);Spacer(Modifier.height(8.dp));Text(person.displayName,color=fg,fontWeight=FontWeight.Bold,fontSize=20.sp);Text("@${person.username}",color=muted,fontSize=12.sp)
         if(person.bio.isNotBlank())Text(person.bio,color=fg,fontSize=13.sp,modifier=Modifier.padding(top=10.dp))
         Text("${mutuals.size} mutual friends",color=accent,fontSize=11.sp,modifier=Modifier.padding(top=12.dp))
