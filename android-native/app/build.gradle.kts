@@ -26,8 +26,8 @@ android {
         applicationId = "app.chitchat.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.2.2-native"
+        versionCode = 5
+        versionName = "0.3.0-native"
 
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabaseKey\"")
@@ -56,6 +56,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
+    implementation("io.coil-kt:coil-compose:2.7.0")
 
     implementation("io.ktor:ktor-client-core:3.0.3")
     implementation("io.ktor:ktor-client-android:3.0.3")
