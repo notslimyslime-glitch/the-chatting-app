@@ -137,6 +137,7 @@ class NativeDataApi(context: Context) {
     }
     suspend fun createStory(s:NativeSession,body:String,background:String){
         require(body.trim().isNotEmpty()&&body.length<=240){"Story must be 1–240 characters."}
+        require(loadStories(s).none { it.userId==s.userId }) { "You already have an active story. Delete it before posting another." }
         call("/rest/v1/stories",s,HttpMethod.Post,buildJsonObject{put("user_id",s.userId);put("body",body.trim());put("background",background)},"return=minimal")
     }
     suspend fun deleteStory(s:NativeSession,id:String){call("/rest/v1/stories?id=eq.$id&user_id=eq.${s.userId}",s,HttpMethod.Delete,null,"return=minimal")}
