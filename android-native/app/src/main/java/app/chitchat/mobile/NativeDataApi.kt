@@ -124,7 +124,8 @@ class NativeDataApi(context: Context) {
         call("/rest/v1/profiles?id=eq.${s.userId}",s,HttpMethod.Patch,buildJsonObject{put("display_name",name.trim().take(40));put("bio",bio.trim().take(160))},"return=minimal")
     }
     suspend fun uploadProfileImage(s:NativeSession,bytes:ByteArray,mime:String,column:String):String{
-        val path="${s.userId}/$column/${UUID.randomUUID()}.jpg"
+        val ext=when(mime){"image/png"->"png";"image/webp"->"webp";"image/gif"->"gif";else->"jpg"}
+        val path="${s.userId}/$column/${UUID.randomUUID()}.$ext"
         val response=client.post("$base/storage/v1/object/profile-media/$path"){
             header("apikey",key);header(HttpHeaders.Authorization,"Bearer ${s.accessToken}");header("x-upsert","false");contentType(ContentType.parse(mime));setBody(bytes)
         }
