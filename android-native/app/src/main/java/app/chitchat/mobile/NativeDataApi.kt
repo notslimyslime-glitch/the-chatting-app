@@ -120,8 +120,8 @@ class NativeDataApi(context: Context) {
         val response=call("/rest/v1/rpc/get_mutual_friends",s,HttpMethod.Post,buildJsonObject{put("target_user",targetUserId)})
         return Json.parseToJsonElement(response).jsonArray.map{it.jsonObject.person()}
     }
-    suspend fun saveProfile(s:NativeSession,name:String,bio:String){
-        call("/rest/v1/profiles?id=eq.${s.userId}",s,HttpMethod.Patch,buildJsonObject{put("display_name",name.trim().take(40));put("bio",bio.trim().take(160))},"return=minimal")
+    suspend fun saveProfile(s:NativeSession,name:String,bio:String,avatarUrl:String?=null,bannerUrl:String?=null){
+        call("/rest/v1/profiles?id=eq.${s.userId}",s,HttpMethod.Patch,buildJsonObject{put("display_name",name.trim().take(40));put("bio",bio.trim().take(160));if(avatarUrl!=null)put("avatar_url",avatarUrl);if(bannerUrl!=null)put("banner_url",bannerUrl)},"return=minimal")
     }
     suspend fun uploadProfileImage(s:NativeSession,bytes:ByteArray,mime:String,column:String):String{
         val ext=when(mime){"image/png"->"png";"image/webp"->"webp";"image/gif"->"gif";else->"jpg"}
@@ -131,9 +131,7 @@ class NativeDataApi(context: Context) {
         }
         val text=response.bodyAsText()
         if(!response.status.isSuccess())throw IllegalStateException(errorMessage(text))
-        val publicUrl="$base/storage/v1/object/public/profile-media/$path"
-        call("/rest/v1/profiles?id=eq.${s.userId}",s,HttpMethod.Patch,buildJsonObject{put(column,publicUrl)},"return=minimal")
-        return publicUrl
+        return "$base/storage/v1/object/public/profile-media/$path"
     }
     suspend fun loadStories(s:NativeSession):List<NativeStory>{
         val rows=Json.parseToJsonElement(call("/rest/v1/stories?select=id,user_id,body,background,created_at,expires_at&expires_at=gt.${encode(java.time.Instant.now().toString())}&order=created_at.desc&limit=60",s)).jsonArray
